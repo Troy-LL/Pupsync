@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>PUPSync · Calendar Plus · Fold</title>
+  <path fill="#7a0019" d="M0 30H96V70L70 96H16Q0 96 0 80Z"/>
+  <path fill="#500012" d="M0 34V24Q0 10 14 10H82Q96 10 96 24V34Z"/>
+  <path fill="#ffbf47" d="M70 96V80Q70 70 80 70H96Z"/>
+  <path stroke="#ffbf47" stroke-width="12" stroke-linecap="round" d="M24 6V21M72 6V21"/>
+  <path fill="#fff" d="M38 43H52V56H65V70H52V83H38V70H25V56H38Z"/>
+</svg>

@@ -11,9 +11,9 @@ if (!SemesterConfig) {
   loadError: null,
 
   normalizeSemester(name) {
-    return (name || '')
-      .replace(/\s*semester\s*/gi, '')
+    return String(name || '')
       .trim()
+      .replace(/\s+semester$/i, '')
       .toLowerCase();
   },
 
@@ -47,6 +47,7 @@ if (!SemesterConfig) {
     this.rules.clear();
     const lines = text.split(/\r?\n/);
     let headers = null;
+    let invalidRows = 0;
 
     for (const raw of lines) {
       const line = raw.trim();
@@ -55,6 +56,10 @@ if (!SemesterConfig) {
       const cols = this.parseCsvLine(line);
       if (!headers) {
         headers = cols.map((h) => h.toLowerCase());
+        if (!['school_year_code', 'semester', 'start_date', 'end_date']
+          .every((name) => headers.includes(name))) {
+          throw new Error('Invalid academic-calendar.csv header');
+        }
         continue;
       }
 
@@ -63,14 +68,21 @@ if (!SemesterConfig) {
         row[h] = cols[i] || '';
       });
 
-      const code = row.school_year_code || '*';
+      const code = row.school_year_code;
       const semester = row.semester;
-      if (!semester) continue;
+      if (!this.builtinRule(this.normalizeSemester(semester))) {
+        invalidRows++;
+        continue;
+      }
 
       const startDate = row.start_date || '';
       const endDate = row.end_date || '';
 
-      if (startDate && endDate) {
+      if (startDate || endDate) {
+        if (!this.resolveYears(code) || !PUPUtils.isValidDateRange(startDate, endDate)) {
+          invalidRows++;
+          continue;
+        }
         this.overrides.set(this.key(code, semester), {
           startDate,
           endDate,
@@ -80,18 +92,24 @@ if (!SemesterConfig) {
         continue;
       }
 
-      if (code !== '*') continue;
-
-      this.rules.set(this.normalizeSemester(semester), {
-        startMonth: parseInt(row.start_month, 10),
-        startDay: parseInt(row.start_day, 10),
-        endMonth: parseInt(row.end_month, 10),
-        endDay: parseInt(row.end_day, 10),
+      const rule = {
+        startMonth: Number(row.start_month),
+        startDay: Number(row.start_day),
+        endMonth: Number(row.end_month),
+        endDay: Number(row.end_day),
         syYearPart: (row.sy_year_part || 'start').toLowerCase(),
         source: 'csv-rule',
         notes: row.notes || ''
-      });
+      };
+      if (code !== '*' || !['start', 'end'].includes(rule.syYearPart) ||
+          !this.applyRule(rule, { startYear: 2000, endYear: 2000 })) {
+        invalidRows++;
+        continue;
+      }
+      this.rules.set(this.normalizeSemester(semester), rule);
     }
+    if (!headers) throw new Error('Missing academic-calendar.csv header');
+    this.loadError = invalidRows ? 'Invalid academic-calendar.csv dates skipped' : null;
   },
 
   calendarCsvUrl() {
@@ -193,19 +211,20 @@ if (!SemesterConfig) {
     const dates = new Set();
     if (!block || typeof block !== 'object') return [];
 
-    for (const h of block.holidays || []) {
-      if (h?.date) dates.add(h.date);
+    for (const h of Array.isArray(block.holidays) ? block.holidays : []) {
+      if (PUPUtils.parseCivilDate(h?.date)) dates.add(h.date);
     }
 
-    const ranges = [...(block.vacations || []), ...(block.exams || [])];
+    const ranges = [block.vacations, block.exams].flatMap((list) =>
+      Array.isArray(list) ? list : []
+    );
     for (const r of ranges) {
-      if (!r?.start || !r?.end) continue;
-      let cur = PUPUtils.parseISODate(r.start);
-      const end = PUPUtils.parseISODate(r.end);
-      if (Number.isNaN(cur.getTime()) || Number.isNaN(end.getTime())) continue;
+      if (!PUPUtils.isValidDateRange(r?.start, r?.end)) continue;
+      const cur = PUPUtils.parseCivilDate(r.start);
+      const end = PUPUtils.parseCivilDate(r.end);
       while (cur <= end) {
-        dates.add(PUPUtils.toISODate(cur));
-        cur.setDate(cur.getDate() + 1);
+        dates.add(cur.toISOString().slice(0, 10));
+        cur.setUTCDate(cur.getUTCDate() + 1);
       }
     }
 
@@ -229,7 +248,7 @@ if (!SemesterConfig) {
     try {
       const text = await this.fetchCsvText();
       this.parseCsv(text);
-      this.loadError = null;
+      if (this.loadError) console.warn('[PUPSync]', this.loadError);
     } catch (err) {
       this.loadError = err.message;
       console.warn('[PUPSync] academic-calendar.csv not loaded:', err.message);
@@ -261,11 +280,15 @@ if (!SemesterConfig) {
   applyRule(rule, years) {
     const year =
       rule.syYearPart === 'end' ? years.endYear : years.startYear;
-    const rangeStart = new Date(year, rule.startMonth - 1, rule.startDay);
-    const rangeEnd = new Date(year, rule.endMonth - 1, rule.endDay);
+    const date = (month, day) =>
+      `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const firstMonday = PUPUtils.firstOccurrenceDate(date(rule.startMonth, rule.startDay), 'Monday');
+    const startDate = firstMonday?.toISOString().slice(0, 10);
+    const endDate = date(rule.endMonth, rule.endDay);
+    if (!PUPUtils.isValidDateRange(startDate, endDate)) return null;
     return {
-      startDate: PUPUtils.toISODate(PUPUtils.getMondayOnOrAfter(rangeStart)),
-      endDate: PUPUtils.toISODate(rangeEnd),
+      startDate,
+      endDate,
       source: rule.source
     };
   },
@@ -314,17 +337,12 @@ if (!SemesterConfig) {
         source: 'builtin'
       }
     };
-    if (semesterNorm.includes('first')) return builtin.first;
-    if (semesterNorm.includes('second')) return builtin.second;
-    if (semesterNorm.includes('summer')) return builtin.summer;
-    if (semesterNorm.includes('midyear')) return builtin.midyear;
-    if (semesterNorm.includes('third')) return builtin.third;
-    return null;
+    return Object.hasOwn(builtin, semesterNorm) ? builtin[semesterNorm] : null;
   },
 
   lookup(schoolYearCode, semester) {
     const years = this.resolveYears(schoolYearCode);
-    if (!years) return null;
+    if (!years || typeof semester !== 'string') return null;
 
     const semNorm = this.normalizeSemester(semester);
     const semName = semester.replace(/\s*semester\s*/i, '').trim() || semester;
@@ -338,10 +356,13 @@ if (!SemesterConfig) {
         source: override.source
       };
     } else {
-      const rule =
-        this.rules.get(semNorm) || this.builtinRule(semNorm);
-      if (!rule) return null;
-      dates = this.applyRule(rule, years);
+      const rule = this.rules.get(semNorm);
+      if (rule) dates = this.applyRule(rule, years);
+      if (!dates) {
+        const fallback = this.builtinRule(semNorm);
+        if (!fallback) return null;
+        dates = this.applyRule(fallback, years);
+      }
     }
 
     return {

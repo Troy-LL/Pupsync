@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>PUPSync · Calendar Plus · Soft</title>
+  <path fill="#7a0019" d="M0 30H96V74Q96 96 74 96H22Q0 96 0 74Z"/>
+  <path fill="#530014" d="M0 34V30Q0 10 20 10H76Q96 10 96 30V34Z"/>
+  <path stroke="#ffbf47" stroke-width="12" stroke-linecap="round" d="M24 6V21M72 6V21"/>
+  <path stroke="#fff" stroke-width="14" stroke-linecap="round" d="M48 49V80M32.5 64.5H63.5"/>
+</svg>

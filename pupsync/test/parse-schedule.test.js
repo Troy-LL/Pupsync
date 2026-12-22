@@ -407,9 +407,8 @@ assert(extractedMeetings.length === 1, 'getSubjectMeetings extracts 1 meeting');
 assert(extractedMeetings[0].day === 'Monday', 'getSubjectMeetings day matches');
 
 // applySubjectScheduleOverrides on single meeting
-const overridesSingle = {
-  0: { day: 'Wednesday', start: '09:00', end: '12:00' }
-};
+const overridesSingle = {};
+U.setMeetingOverride(singleSubj, overridesSingle, 0, { day: 'Wednesday', start: '09:00', end: '12:00' });
 const overriddenSingle = U.applySubjectScheduleOverrides(singleSubj, overridesSingle);
 assert(overriddenSingle.meetings[0].day === 'Wednesday', 'overridden day is Wednesday');
 assert(overriddenSingle.meetings[0].time.start === '09:00', 'overridden start is 09:00');
@@ -424,9 +423,8 @@ const multiSubjects = [
   mockSubjects[0], // COMP 009 (Sat/Sun)
   singleSubj       // COMP 013 (Mon)
 ];
-const allOverrides = {
-  'COMP 013': { 0: { day: 'Friday', start: '13:00', end: '16:00' } }
-};
+const allOverrides = { [U.subjectKey(singleSubj)]: {} };
+U.setMeetingOverride(singleSubj, allOverrides[U.subjectKey(singleSubj)], 0, { day: 'Friday', start: '13:00', end: '16:00' });
 const appliedAll = U.applyAllScheduleOverrides(multiSubjects, allOverrides);
 const comp013Applied = appliedAll.find((s) => s.subjectCode === 'COMP 013');
 const comp009Applied = appliedAll.find((s) => s.subjectCode === 'COMP 009');
@@ -496,7 +494,7 @@ assert(
   'STORAGE_KEYS: LAST_CALENDAR_SYNC defined'
 );
 
-assert(calEvent013.eventKey === 'COMP 013__0', 'eventKey is COMP 013__0');
+assert(calEvent013.eventKey === 'COMP 013__BSIT%202-1__0', 'eventKey includes section and slot');
 assert(calEvent013.meetingIndex === 0, 'meetingIndex is 0');
 assert(
   calEvent013.payload.extendedProperties?.private?.pupsync === 'true',
@@ -526,8 +524,8 @@ const multiEvents = U.buildCalendarEvents(
   { 'CHEM 101': 'Flamingo' }
 );
 assert(multiEvents.length === 2, 'CHEM 101 has 2 events');
-assert(multiEvents[0].eventKey === 'CHEM 101__0', 'CHEM 101 event 0 key');
-assert(multiEvents[1].eventKey === 'CHEM 101__1', 'CHEM 101 event 1 key');
+assert(multiEvents[0].eventKey === 'CHEM 101____0', 'CHEM 101 event 0 key');
+assert(multiEvents[1].eventKey === 'CHEM 101____1', 'CHEM 101 event 1 key');
 assert(
   multiEvents[1].payload.extendedProperties?.private?.pupsyncMeetingIndex === '1',
   'CHEM 101 event 1 meetingIndex in extendedProperties'
@@ -603,10 +601,21 @@ const customDesc = U.buildCalendarEvents([tplSubject], '2026-08-31', '2026-12-19
 })[0].payload.description;
 assert(customDesc === 'COMP 016 with SANTOS JR., RAMON\nRoom: bring laptop {unknown}', 'custom description template fills placeholders');
 const blankDesc = U.buildCalendarEvents([tplSubject], '2026-08-31', '2026-12-19', {}, [], { descriptionTemplate: '   ' })[0].payload.description;
-assert(blankDesc === defDesc, 'blank template falls back to default');
+assert(blankDesc === '', 'clearing template excludes private details');
 assert(U.normalizeDescriptionTemplate('x'.repeat(900)).length === 500, 'template capped at 500 chars');
 
-// --- Problem report is scrubbed (C8) ---
+// --- Problem report contains only approved diagnostics (A06, A19) ---
+const privateMarkers = [
+  'María-Leak', '2099-00000-MN-0', 'FACULTYMARKER', 'SECTIONMARKER', 'GRADEMARKER', 'TOKENMARKER'
+];
+const privateText = privateMarkers.join(' ');
+const malformedSubject = {
+  subjectCode: 'COMP 017',
+  faculty: privateMarkers[2],
+  section: privateMarkers[3],
+  rawSchedule: `1N - BSIT 2-1N - XX 25:00PM ${privateText}`,
+  parseError: `Invalid time: ${privateText}`
+};
 const report = U.formatProblemReport({
   version: '0.3.0',
   userAgent: 'Mozilla/5.0 Chrome/155.0.0.0 Safari/537.36',
@@ -617,20 +626,38 @@ const report = U.formatProblemReport({
     term: { schoolYearCode: '2627', semester: 'First' },
     subjects: [
       { subjectCode: 'COMP 016', faculty: 'SANTOS JR., RAMON', section: 'BSIT 2-1N', meetings: [{}, {}] },
-      {
-        subjectCode: 'COMP 017',
-        faculty: 'REYES, MARIA',
-        rawSchedule: '1N - BSIT 2-1N - XX 25:00PM',
-        parseError: 'Bad token near DELA CRUZ, JUAN PEDRO SANTOS (2099-00000-MN-0)'
-      }
+      malformedSubject
     ]
   }),
   lastSync: '2026-10-22T05:00:00.000Z',
-  lastError: 'Calendar API 500'
+  lastError: `Calendar API 500: ${privateText}`
 });
 assert(report.includes('Chrome 155') && report.includes('Subjects: 2, class meetings: 2, unreadable: 1'), 'report has counts');
-assert(report.includes('COMP 017') && report.includes('[XX 25:00PM]'), 'report keeps code and day/time shape');
-assert(!/SANTOS|REYES|DELA CRUZ|2099-00000|BSIT 2-1N/.test(report), 'report drops names, number, faculty and section');
+assert(report.includes('INVALID_TIME') && report.includes('CALENDAR_HTTP_500'), 'report contains approved error codes');
+assert(report.includes('Calendar sync recorded: yes'), 'report says whether there was a prior sync');
+assert(!/COMP 017|25:00PM|SANTOS|BSIT 2-1N|2026-10-22/.test(report), 'report omits source rows and precise sync timestamps');
+assert(privateMarkers.every((marker) => !report.includes(marker)), 'report omits markers from schedule and import errors');
+
+for (const count of [11, 12, 13]) {
+  const parse = U.buildParseReport({ ok: true, subjects: Array.from({ length: count }, () => malformedSubject) });
+  const sampleReport = U.formatProblemReport({ parse });
+  assert(sampleReport.includes(`unreadable: ${count}\n`), `report shows all ${count} unreadable rows`);
+  assert(sampleReport.includes(`Unreadable row sample (${Math.min(count, 12)} of ${count})`), 'report labels the bounded sample');
+}
+
+const emptyReport = U.formatProblemReport({ parse: U.buildParseReport({ ok: false, error: 'No enlisted subjects yet' }) });
+assert(emptyReport.includes('SCHEDULE_EMPTY'), 'report distinguishes no enlistment from a read failure');
+const unknownReport = U.formatProblemReport({
+  version: privateText,
+  userAgent: privateText,
+  pageKind: privateText,
+  termKey: privateText,
+  parse: { errorCode: privateText, subjects: privateText, meetings: privateText, unreadable: 1, sample: [privateText] },
+  lastSync: privateText,
+  lastError: privateText
+});
+assert(unknownReport.includes('SCHEDULE_READ_FAILED') && unknownReport.includes('IMPORT_FAILED'), 'report classifies unrecognized failures generically');
+assert(privateMarkers.every((marker) => !unknownReport.includes(marker)), 'formatter only accepts names and values in its allowlist');
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

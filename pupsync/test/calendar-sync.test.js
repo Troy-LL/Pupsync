@@ -106,7 +106,7 @@ async function main() {
     assert(r.ok && r.created === 1, 'own event: class event created separately');
     assert(cal.events.get(mine).summary === '[COMP 016] Project due', 'own event: untouched');
     assert(!cal.writes().some((c) => c.id === mine), 'own event: no write to it');
-    const undo = await S.removeTerm({ client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
+    const undo = await S.removeTerm({ confirmedIds: r.removableIds, client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
     assert(undo.ok && cal.events.has(mine), 'own event: survives undo');
   }
 
@@ -169,7 +169,17 @@ async function main() {
     const onSchedule = (subjects) => ({ scheduleSubjectCodes: S.scheduleSubjectCodes(subjects) });
     await sync(cal, [COMP016, COMP017], T1);
     await sync(cal, [COMP016, COMP017, GEED], T2);
-    const r = await sync(cal, [COMP016, GEED], T2, onSchedule([COMP016, GEED]));
+    cal.resetCalls();
+    const selected = [{ ...COMP016, calendarTitle: 'New title' }, GEED];
+    const proposed = await sync(cal, selected, T2, onSchedule(selected));
+    assert(proposed.needsDropConfirmation && proposed.drops.length === 1 &&
+      proposed.drops[0].subjectCode === 'COMP 017', 'drop: review the proposed event');
+    assert(cal.writes().length === 0, 'drop: no updates before confirmation');
+    const confirmedDropIds = proposed.drops?.map((e) => e.id);
+    const stale = await sync(cal, selected, T2, { ...onSchedule(selected), confirmedDropIds: ['wrong'] });
+    assert(stale.needsDropConfirmation && !cal.writes().length, 'drop: stale confirmation writes nothing');
+    const r = await sync(cal, selected, T2, { ...onSchedule(selected), confirmedDropIds });
+    assert(r.removableIds?.length === 2 && r.updated === 1, 'drop: remaining IDs reflect the completed changes');
     assert(r.ok && r.removed === 1, 'dropped: one class removed');
     const termCodes = () => all(cal).map((e) => `${termOf(e)}|${e.extendedProperties.private.pupsyncSubjectCode}`).sort();
     const left = termCodes();
@@ -213,11 +223,11 @@ async function main() {
     const r = await sync(cal, [COMP016, COMP017], T1);
     await sync(cal, [COMP016], T2);
     const own = cal.seed({ summary: '[COMP 016] Quiz', start: { dateTime: '2026-09-10T09:00:00+08:00' } });
-    const id = r.map['COMP 016__0'];
+    const id = r.map[events([COMP016], T1)[0].eventKey];
     const ev = cal.events.get(id);
     ev.summary = 'Web Dev (room 312)';
     ev.description = 'my notes';
-    const undo = await S.removeTerm({ client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
+    const undo = await S.removeTerm({ confirmedIds: r.removableIds, client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
     assert(undo.ok && undo.removed === 2, 'undo: both first term classes removed');
     assert(!cal.events.has(id), 'undo: edited event still removed (matched by tag, not title)');
     assert(cal.events.has(own), 'undo: student event kept');
@@ -228,9 +238,9 @@ async function main() {
   {
     const cal = Fake.create({ pageSize: 2 });
     const many = Array.from({ length: 7 }, (_, i) => subj(`ELEC ${100 + i}`, `Elective ${i}`, 'Tuesday', '08:00', '09:00'));
-    await sync(cal, many, T1);
+    const r = await sync(cal, many, T1);
     cal.seed({ summary: 'Birthday', start: { dateTime: '2026-09-01T00:00:00+08:00' } });
-    const undo = await S.removeTerm({ client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
+    const undo = await S.removeTerm({ confirmedIds: r.removableIds, client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
     assert(undo.ok && undo.removed === 7, `undo paged: removed 7 (${undo.removed})`);
     assert(all(cal).length === 1, 'undo paged: only the unrelated event remains');
     const gets = cal.calls.filter((c) => c.method === 'GET').length;
@@ -244,7 +254,7 @@ async function main() {
     const ids = Object.values(r.map);
     cal.failNext({ method: 'DELETE', id: ids[0], status: 404 });
     cal.failNext({ method: 'DELETE', id: ids[1], status: 410 });
-    const undo = await S.removeTerm({ client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
+    const undo = await S.removeTerm({ confirmedIds: r.removableIds, client: client(cal), termKey: KEY1, semesterStart: T1.start, semesterEnd: T1.end });
     assert(undo.ok && undo.alreadyGone === 2 && undo.removed === 1, '404/410: treated as already removed');
   }
 
@@ -270,6 +280,226 @@ async function main() {
     const again = await sync(cal, [COMP016, COMP017, GEED], T1);
     assert(again.ok && again.created === 1 && again.unchanged === 2, 'partial: retry only creates the missing one');
     assert(all(cal).length === 3, 'partial: no duplicates after retry');
+  }
+
+  {
+    const cal = Fake.create();
+    await sync(cal, [COMP016, COMP017], T1);
+    cal.resetCalls();
+    const fetch = cal.fetch;
+    cal.fetch = (url, init) => init.method === 'GET'
+      ? { ok: true, status: 200, json: async () => ({}) }
+      : fetch(url, init);
+    const result = await sync(cal, [COMP016, COMP017], T1);
+    assert(result.aborted && !cal.writes().length && cal.events.size === 2, 'missing items cannot mean an empty calendar');
+    cal.fetch = fetch;
+    const retry = await sync(cal, [COMP016, COMP017], T1);
+    assert(retry.unchanged === 2 && !cal.writes().length, 'fresh listing recovers without duplicate creates');
+  }
+
+  // Neither import nor removal may rely on a malformed page, even after valid pages.
+  for (const page of [null, {}, { items: 42 }, { items: [null] }, { items: [], nextPageToken: 5 }]) {
+    const cal = Fake.create({ pageSize: 1 });
+    const first = await sync(cal, [COMP016, COMP017], T1);
+    const fetch = cal.fetch;
+    cal.fetch = (url, init) => url.includes('pageToken=')
+      ? { ok: true, status: 200, json: async () => { if (!page) throw Error('bad JSON'); return page; } }
+      : fetch(url, init);
+    cal.resetCalls();
+    const result = await sync(cal, [COMP016, COMP017], T1);
+    const undo = await S.removeTerm({ client: client(cal), termKey: KEY1, confirmedIds: first.removableIds });
+    assert(result.aborted && undo.aborted && !cal.writes().length, 'malformed tail: abort both operations');
+  }
+
+  {
+    const cal = Fake.create();
+    const first = await sync(cal, [COMP016, COMP017], T1);
+    const fetch = cal.fetch;
+    cal.fetch = async (url, init) => {
+      const response = await fetch(url, init);
+      return init.method === 'DELETE' ? { ok: true, status: 200, json: async () => ({}) } : response;
+    };
+    const remove = () => S.removeTerm({ client: client(cal), termKey: KEY1, confirmedIds: first.removableIds });
+    const partial = await remove();
+    assert(partial.partial && partial.uncertain === 1 && cal.events.size === 1, 'malformed DELETE acknowledgement stops removal');
+    cal.fetch = fetch;
+    const retry = await remove();
+    assert(retry.needsRemovalConfirmation && retry.removableIds.length === 1 && cal.events.size === 1,
+      'after uncertain DELETE, the fresh listing must match the approved IDs');
+  }
+
+  for (const method of ['POST', 'PATCH']) {
+    const cal = Fake.create();
+    if (method === 'PATCH') await sync(cal, [COMP016], T1);
+    const fetch = cal.fetch;
+    cal.fetch = async (url, init) => {
+      const response = await fetch(url, init);
+      return init.method === method ? { ok: true, status: 200, json: async () => ({}) } : response;
+    };
+    const selected = [{ ...COMP016, calendarTitle: 'Change' }, GEED];
+    const result = await sync(cal, selected, T1);
+    assert(result.partial && result.uncertain === 1 && result.done === 0 && cal.events.size === 1,
+      method + ': unverified write stops the batch');
+    cal.fetch = fetch;
+    const retry = await sync(cal, selected, T1);
+    assert(retry.created === 1 && retry.unchanged === 1 && cal.events.size === 2, method + ': reconcile before retry');
+  }
+
+  {
+    const cal = Fake.create();
+    const first = await sync(cal, [COMP016, COMP017], T1);
+    cal.resetCalls();
+    const remove = (confirmedIds) => S.removeTerm({ client: client(cal), termKey: KEY1, confirmedIds });
+    const missing = await remove();
+    assert(missing.needsRemovalConfirmation && !cal.writes().length, 'undo: explicit IDs required');
+    const duplicate = cal.seed({ ...all(cal)[0], id: 'duplicate' });
+    const changed = await remove(first.removableIds);
+    assert(changed.needsRemovalConfirmation && !cal.writes().length, 'undo: new duplicate invalidates consent');
+    const swapped = await remove([duplicate, duplicate, duplicate]);
+    assert(swapped.needsRemovalConfirmation && !cal.writes().length, 'undo: duplicate IDs cannot replace others');
+    const result = await remove(changed.removableIds?.slice().reverse());
+    assert(result.removed === 3 && !cal.events.size, 'undo: all confirmed IDs removed in any order');
+  }
+
+  {
+    const cal = Fake.create();
+    const fourth = { ...COMP016, subjectCode: 'ABC 1' };
+    const fifth = { ...COMP016, subjectCode: 'ABC 2' };
+    const selected = [COMP016, COMP017, GEED];
+    await sync(cal, [...selected, fourth, fifth], T1);
+    const params = { scheduleSubjectCodes: S.scheduleSubjectCodes(selected) };
+    const review = await sync(cal, selected, T1, params);
+    cal.failNext({ method: 'DELETE', status: 503, after: 1 });
+    const progress = [];
+    const result = await sync(cal, selected, T1, {
+      ...params, confirmedDropIds: review.drops?.map((d) => d.id),
+      onProgress: (done, total) => progress.push(done / total)
+    });
+    assert(result.partial && result.removed === 1 && result.done === 4 && result.total === 5 &&
+      Math.max(...progress) === 0.8, 'failed deletion: include removals in progress');
+  }
+
+  {
+    const cal = Fake.create();
+    const other = { ...COMP016, section: 'Other section', meetings: COMP017.meetings };
+    const first = await sync(cal, [COMP016, other], T1);
+    cal.resetCalls();
+    const replay = await sync(cal, [other, COMP016], T1);
+    assert(first.ok && Object.keys(first.map).length === 2 && replay.unchanged === 2 && !cal.writes().length,
+      'sections survive reversed input without changes');
+    const legacy = Fake.create();
+    const [built] = events([COMP016], T1);
+    const old = S.tagPayload(built.payload, KEY1);
+    delete old.extendedProperties.private.pupsyncEventKey;
+    delete old.extendedProperties.private.pupsyncSourceSlot;
+    const id = legacy.seed(old);
+    const conflict = await sync(legacy, [GEED, COMP016, other], T1);
+    assert(conflict.aborted && !legacy.writes().length, 'ambiguous legacy identity: no writes');
+    const message = S.buildImportMessage({
+      type: 'IMPORT', state: { subjects: [COMP016, { ...other, excluded: true }] }, calendarSubjects: [COMP016]
+    });
+    const unchecked = await sync(legacy, [COMP016], T1, { repeatedSubjectCodes: message.repeatedSubjectCodes });
+    assert(unchecked.aborted && !legacy.writes().length, 'legacy: unchecked section still makes identity ambiguous');
+    const otherOnly = { ...COMP016, section: 'Section B' };
+    const wrongSection = await sync(legacy, [GEED, otherOnly], T1);
+    assert(wrongSection.aborted && !legacy.writes().length, 'legacy: a different section at the same time is not a match');
+    const snapshot = S.previewSnapshot(S.classifyTaggedEvents(all(legacy), { termKey: KEY1 }));
+    const preview = S.previewTerm(events([otherOnly], T1), snapshot, [otherOnly], KEY1);
+    assert(preview.aborted && !JSON.stringify(snapshot).includes('SANTOS'), 'legacy: preview blocks the mismatch without exposing faculty');
+    const migrated = await sync(legacy, [COMP016], T1);
+    assert(migrated.updated === 1 && Object.values(migrated.map)[0] === id, 'legacy key: migrate in place');
+  }
+
+  {
+    const cal = Fake.create();
+    const meetings = [...COMP016.meetings, ...COMP017.meetings];
+    const first = await sync(cal, [{ ...COMP016, meetings }], T1);
+    cal.resetCalls();
+    const reversed = await sync(cal, [{ ...COMP016, meetings: meetings.slice().reverse() }], T1);
+    assert(reversed.unchanged === 2 && !cal.writes().length, 'slot reorder: both stable keys retained');
+    const shortened = await sync(cal, [COMP016], T1, { scheduleSubjectCodes: ['COMP 016'] });
+    assert(shortened.retainedMeetings?.length === 1 && shortened.removableIds?.length === 2 &&
+      first.removableIds?.includes(shortened.retainedMeetings[0].id) && !cal.writes().length,
+      'shortened meeting list: preserve and disclose the unmatched slot');
+  }
+
+  {
+    const cal = Fake.create();
+    await sync(cal, [COMP016, COMP017], T1);
+    cal.seed({ ...all(cal)[1], id: 'duplicate' });
+    cal.resetCalls();
+    const params = { scheduleSubjectCodes: ['COMP 016'] };
+    const review = await sync(cal, [COMP016], T1, params);
+    assert(review.drops?.length === 2 && !cal.writes().length, 'duplicated drop: review both series');
+    const result = await sync(cal, [COMP016], T1, { ...params, confirmedDropIds: review.drops?.map(item => item.id) });
+    assert(result.removed === 2 && result.removedClasses === 1 && result.removableIds?.length === 1,
+      'duplicated drop: exact confirmation removes both series of the one course');
+  }
+
+  {
+    const cal = Fake.create();
+    const [monday] = COMP016.meetings;
+    const [wednesday] = COMP017.meetings;
+    const both = { ...COMP016, meetings: [monday, wednesday] };
+    const first = await sync(cal, [both], T1);
+    const [early, late] = Object.values(first.map);
+    cal.resetCalls();
+    const shorter = { ...COMP016, meetings: [wednesday] };
+    const kept = await sync(cal, [shorter], T1);
+    assert(kept.unchanged === 1 && kept.retainedMeetings?.[0].id === early && !cal.writes().length,
+      'missing first slot: keep original IDs and warn about the missing meeting');
+    const changed = { ...shorter, calendarTitle: 'New title' };
+    const edited = await sync(cal, [changed], T1);
+    assert(edited.updated === 1 && cal.writes().length === 1 && cal.writes()[0].id === late,
+      'missing first slot: edit only the surviving series');
+    cal.resetCalls();
+    const unknown = await sync(cal, [{ ...COMP016, meetings: GEED.meetings }], T1);
+    assert(unknown.aborted && !cal.writes().length, 'shortened and changed slots: do not guess between old series');
+    const restored = await sync(cal, [both], T1);
+    assert(restored.updated === 1 && restored.unchanged === 1 && cal.events.size === 2, 'restoring both slots reuses both IDs');
+  }
+
+  {
+    const cal = Fake.create();
+    const first = await sync(cal, [COMP016], T1);
+    cal.resetCalls();
+    const changed = await sync(cal, [{ ...COMP016, meetings: COMP017.meetings }], T1);
+    assert(changed.updated === 1 && cal.writes()[0].id === first.removableIds[0],
+      'single-slot time change keeps the original ID');
+  }
+
+  {
+    const cal = Fake.create();
+    const later = { ...COMP016, meetings: COMP017.meetings };
+    const first = await sync(cal, [later], T1);
+    const both = { ...COMP016, meetings: [...COMP016.meetings, ...later.meetings] };
+    cal.resetCalls();
+    const added = await sync(cal, [both], T1);
+    assert(added.created === 1 && added.unchanged === 1 && cal.writes()[0]?.method === 'POST',
+      'adding an earlier meeting preserves the original later slot');
+    cal.resetCalls();
+    const replay = await sync(cal, [both], T1);
+    assert(replay.unchanged === 2 && replay.removableIds.includes(first.removableIds[0]) && !cal.writes().length,
+      'added earlier slot is idempotent');
+  }
+
+  {
+    const cal = Fake.create();
+    const both = { ...COMP016, meetings: [...COMP016.meetings, ...COMP017.meetings] };
+    for (const { payload } of events([both], T1)) {
+      const old = S.tagPayload(payload, KEY1);
+      delete old.extendedProperties.private.pupsyncEventKey;
+      delete old.extendedProperties.private.pupsyncSourceSlot;
+      cal.seed(old);
+    }
+    const shorter = { ...COMP016, meetings: COMP017.meetings };
+    const missing = await sync(cal, [shorter], T1);
+    assert(missing.aborted && !cal.writes().length, 'legacy: Wednesday cannot replace Monday when the first meeting disappears');
+    const changed = { ...COMP016, meetings: [{ ...COMP016.meetings[0], time: { start: '09:00', end: '10:00' } }] };
+    const changedEnd = await sync(cal, [changed], T1);
+    assert(changedEnd.aborted && !cal.writes().length, 'legacy: conflicting end time blocks migration');
+    const intact = await sync(cal, [both], T1);
+    assert(intact.updated === 2 && cal.events.size === 2, 'legacy: intact original slots migrate in place');
   }
 
   // 429 retry
@@ -347,7 +577,7 @@ async function main() {
     }
     // The popup must send the builder's message built from its whole state.
     const popupSrc = fs.readFileSync(path.join(root, 'popup/popup.js'), 'utf8');
-    const start = popupSrc.indexOf('async function startImport()');
+    const start = popupSrc.indexOf('async function startImport(');
     const body = popupSrc.slice(start, popupSrc.indexOf('\n  }\n', start));
     assert(
       start >= 0 && /PUPCalendarSync\.buildImportMessage\(\{\s*type: PUPSYNC\.MESSAGE_TYPES\.IMPORT,\s*state,\s*calendarSubjects: subjectsForCalendar\(\)\s*\}\)/.test(body),

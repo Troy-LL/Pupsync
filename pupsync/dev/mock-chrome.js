@@ -3,6 +3,7 @@
  */
 (function () {
   const STORAGE_KEY = 'pupsync-dev-storage';
+  const MOCK_IDENTITY_KEY = '0'.repeat(64);
   const params = new URLSearchParams(window.location.search);
   /** @type {'schedule'|'grades'|'off'|'empty'} — 'empty' = on the schedule page, nothing enlisted */
   let scene = 'schedule';
@@ -56,7 +57,7 @@
 
   function seedHomeCache() {
     if (scene !== 'off') return;
-    const key = PUPSYNC.STORAGE_KEYS.LAST_GRADES;
+    const key = `${PUPSYNC.STORAGE_KEYS.LAST_GRADES}:${MOCK_IDENTITY_KEY}`;
     const all = readStorage();
     if (homeFixture === 'empty') {
       delete all[key];
@@ -131,6 +132,7 @@
     const base = structuredClone(window.PUPSYNC_MOCK_GRADES || { ok: false, semesters: [] });
     if (base.ok && base.semesters?.length && typeof PUPUtils?.computeAcademicStanding === 'function') {
       base.standing = PUPUtils.computeAcademicStanding(base.semesters);
+      base.identityKey = MOCK_IDENTITY_KEY;
     }
     return Promise.resolve(base);
   }
@@ -188,9 +190,13 @@
       semesterEnd: message.semesterEnd,
       scheduleSubjectCodes: message.scheduleSubjectCodes,
       keepSubjectCodes: message.keepSubjectCodes || [],
+      repeatedSubjectCodes: message.repeatedSubjectCodes,
+      confirmedDropIds: message.confirmedDropIds,
       onProgress: (done, total, counts) =>
         emitMessage({
           type: PUPSYNC.MESSAGE_TYPES.IMPORT_PROGRESS,
+          operationId: message.operationId,
+          termKey,
           current: done,
           total,
           ...counts
@@ -198,6 +204,10 @@
     });
     saveDevCal();
     if (result.map) saveDevTermMap(termKey, result.map);
+    if (result.needsDropConfirmation) {
+      callback?.(result);
+      return;
+    }
     if (!result.ok) {
       const error = result.partial
         ? PUPUtils.partialSyncText(result.done, result.total, result.error)
@@ -210,15 +220,9 @@
     all[PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM] = termKey;
     writeStorage(all);
     const out = {
-      created: result.created,
-      updated: result.updated,
-      unchanged: result.unchanged,
-      removed: result.removed,
-      removedClasses: result.removedClasses || 0,
-      total: result.total,
-      removableCount: result.removableCount,
-      removalSkipped: !!result.removalSkipped,
-      removalHeld: result.removalHeld || 0,
+      ...result,
+      operationId: message.operationId,
+      syncedEvents: result.map,
       termKey
     };
     console.log('[PUPSync DEV] Sync result:', out);
@@ -229,6 +233,7 @@
   async function simulateRemove(message, callback) {
     const termKey = devTermKey(message);
     const result = await PUPCalendarSync.removeTerm({
+      confirmedIds: message.confirmedIds,
       client: devClient(),
       termKey,
       semesterStart: message.semesterStart,
@@ -409,8 +414,7 @@
           const id = {
             ok: true,
             firstName: 'Juan',
-            lastName: 'DELA CRUZ',
-            raw: 'DELA CRUZ, JUAN PEDRO SANTOS (2099-00000-MN-0)'
+            identityKey: MOCK_IDENTITY_KEY
           };
           if (callback) callback(id);
           return Promise.resolve(id);
@@ -433,17 +437,16 @@
               });
               const { matched, adoptable } = classified;
               const syncedEvents = {};
-              for (const [k, ev] of Object.entries({ ...adoptable, ...matched })) syncedEvents[k] = ev.id;
+              const syncedHashes = {};
+              for (const [k, ev] of Object.entries({ ...adoptable, ...matched })) {
+                syncedEvents[k] = ev.id;
+                syncedHashes[k] = ev.extendedProperties.private.pupsyncHash;
+              }
+              const removableIds = PUPCalendarSync.removableEvents(classified).map((ev) => ev.id);
               const res = {
-                ok: true,
-                termKey,
-                syncedEvents,
-                removableCount: PUPCalendarSync.removableEvents(classified).length,
-                legacyLookalikes: PUPCalendarSync.findLegacyLookalikes([...devCal.events.values()], {
-                  subjectCodes: message.scheduleSubjectCodes,
-                  semesterStart: message.semesterStart,
-                  semesterEnd: message.semesterEnd
-                }).length
+                ok: true, termKey, syncedEvents, syncedHashes,
+                previewSnapshot: PUPCalendarSync.previewSnapshot(classified), removableIds,
+                removableCount: removableIds.length
               };
               if (callback) callback(res);
               return res;

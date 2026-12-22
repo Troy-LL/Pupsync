@@ -1,0 +1,132 @@
+/* Jump directly between sections of the long policy. */
+html {
+  scroll-behavior: auto;
+}
+
+.policy {
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.policy-intro {
+  padding-block: clamp(2.25rem, 5vw, 4rem);
+  background: var(--page);
+  border-block-end: 1px solid var(--line);
+}
+
+.policy-intro h1 {
+  color: var(--maroon);
+}
+
+.policy-intro p {
+  max-width: var(--narrow);
+  margin: 1rem 0 0;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+}
+
+.policy-intro .policy-date {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.policy-layout {
+  display: grid;
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, var(--narrow));
+  gap: clamp(2rem, 6vw, 5rem);
+  align-items: start;
+  padding-block: clamp(2rem, 5vw, 4rem) clamp(3rem, 7vw, 6rem);
+}
+
+.policy-index h2 {
+  margin: 0 0 0.875rem;
+  font-size: 1.25rem;
+}
+
+.policy-index ul {
+  list-style: none;
+  display: grid;
+  padding: 0;
+  margin: 0;
+}
+
+.policy-index a {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 2.5rem;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.policy a:hover,
+.policy a:focus-visible {
+  color: var(--maroon-dark);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.policy-text h2 {
+  scroll-margin-top: 2rem;
+}
+
+.policy-text h2:not(:first-child) {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 2rem;
+  margin-block-start: 2rem;
+}
+
+.policy-text li {
+  text-wrap: pretty;
+}
+
+.policy-text ul {
+  padding-inline-start: 1.25rem;
+}
+
+.policy-text li + li {
+  margin-top: 0.875rem;
+}
+
+.policy-text li::marker {
+  color: var(--maroon);
+}
+
+.policy-top {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+@media (min-width: 901px) and (min-height: 600px) {
+  .policy-index {
+    position: sticky;
+    top: 6rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .policy-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: calc(var(--narrow) + 2 * var(--gutter));
+  }
+
+  .policy-index {
+    border-block-end: 1px solid var(--line);
+    padding-bottom: 1.5rem;
+  }
+
+  .policy-index ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem 1rem;
+  }
+
+  .policy-index a {
+    line-height: 1.25;
+    font-size: 0.9375rem;
+  }
+}

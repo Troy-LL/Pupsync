@@ -1,25 +1,22 @@
-# Chrome Web Store publish checklist
+# Update the PUPSync Chrome Web Store listing
 
-## Before upload
+Open the [Developer Dashboard](https://chrome.google.com/webstore/devconsole) and select the existing [PUPSync item](https://chromewebstore.google.com/detail/pupsync/lajkaclhliicgdfdlnfioaodjnkjmedp). Check the ID against the listing before editing.
 
-- [ ] `npm test` and `npm run test:e2e` pass in `pupsync/` (CI runs both plus `npm run package`)
-- [ ] Bump `version` in `pupsync/manifest.json` only (package.json has no version) and move the CHANGELOG `Unreleased` entries under it
-- [ ] Live import works (`DRY_RUN: false`, real OAuth client)
-- [ ] Privacy policy URL in the listing and store form: https://pupsync.niched.tech/privacy-policy.html
-- [ ] `npm run package`, then upload `dist/pupsync-vX.Y.Z.zip`
-- [ ] After the store accepts it: `git tag vX.Y.Z && git push origin vX.Y.Z`, then make a GitHub release from the tag with the zip attached
-- [ ] Screenshots captured (see `store/listing.txt`)
-- [ ] Store listing text filled from `store/listing.txt`
-- [ ] OAuth consent screen: test users work; publish to Production when opening to everyone
-- [ ] Chrome Web Store OAuth client uses the **store** extension ID after first upload (update redirect / Chrome client as needed)
+## Listing review
 
-## Privacy policy
+- [ ] Compare the dashboard version, release manifest and changelog. Use the build intended for release when checking feature claims and screenshots.
+- [ ] Review the description and links in `store/listing.txt`. The summary comes from the package manifest. The dashboard description must match the DESCRIPTION block.
+- [ ] Check the [public privacy policy](https://pupsync.niched.tech/privacy-policy.html) and dashboard disclosures against the release. Verify token storage, what goes to Google and which events PUPSync reads, updates and removes. The GitHub Pages URL redirects to the project site.
+- [ ] Regenerate [the five screenshots](screenshots/README.md) from the final release source with fictional data. Check every image at 640×400 and compare with the saved dashboard draft.
+- [ ] Confirm the packaged icon and both files in `store/promo/` show the approved folded calendar. Regenerate them with `npm run icons` in `pupsync/` after changing the logo.
 
-The one policy lives at `site/privacy-policy.html` and is served from https://pupsync.niched.tech/privacy-policy.html (the URL Google verified). `docs/privacy-policy.html` on GitHub Pages and `store/privacy-policy.html` only redirect there.
+## When updating the extension package
 
-## Upload
+- [ ] Set a version in `pupsync/manifest.json` higher than the published version and move the corresponding CHANGELOG entries under it.
+- [ ] In `pupsync/`, run `npm test` and `npm run test:e2e`. Check a live import with a test account, production OAuth client and the store extension ID.
+- [ ] Run `npm run package` and select the matching `dist/pupsync-vX.Y.Z.zip` for the existing item.
+- [ ] Review the dashboard preview and permissions before submitting. After acceptance, tag the release and attach the matching package to the GitHub release.
 
-1. [Chrome Developer Dashboard](https://chrome.google.com/webstore/devconsole), then New item
-2. Upload `dist/pupsync.zip`
-3. Fill listing, privacy URL, single purpose, permission justifications
-4. Submit for review
+## Privacy checks for this draft
+
+Check that the dashboard disclosures and deployed policy match the new student-specific storage, session-only token cache, tagged Calendar lookups, confirmation before removals, and optional diagnostic report preview. Remind returning users to review settings that were saved before student verification was introduced.

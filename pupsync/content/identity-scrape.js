@@ -13,20 +13,28 @@
     const nodes = document.querySelectorAll(
       'h1, h2, h3, h4, p, div, span, td, strong, b, label'
     );
-    for (const el of nodes) {
-      const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (t.length < 12 || t.length > 140) continue;
-      const parsed = parse(t);
-      if (parsed?.firstName) {
-        return {
-          ok: true,
-          firstName: parsed.firstName,
-          lastName: parsed.lastName,
-          raw: parsed.raw
-        };
+    const containers = new WeakSet();
+    let identity = null;
+    for (const el of Array.from(nodes).reverse()) {
+      if (containers.has(el)) continue;
+      const text = (el.textContent || '').trim();
+      if (!/\(\d{4}-\d{5}-[A-Za-z]{2}-\d\)$/.test(text)) continue;
+      const parsed = parse(text);
+      if (!parsed) continue;
+      if (identity && (parsed.studentNumber !== identity.studentNumber ||
+          parsed.firstName !== identity.firstName || parsed.lastName !== identity.lastName)) {
+        return { ok: false, ambiguous: true, error: 'Conflicting student banners' };
+      }
+      identity = parsed;
+      // A wrapper can concatenate a heading or another label with this banner.
+      for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+        containers.add(parent);
       }
     }
-    return { ok: false, error: 'Student name not found' };
+    // The worker derives an opaque key from the number and discards the source.
+    return identity
+      ? { ok: true, firstName: identity.firstName, studentNumber: identity.studentNumber }
+      : { ok: false, error: 'Student name not found' };
   }
 
   globalThis.__PUPSYNC_SCRAPE_IDENTITY__ = scrapeIdentity;

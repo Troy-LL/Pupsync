@@ -1,0 +1,9 @@
+# Keep old student captures and design sources out of public assets.
+/assets/proof/
+/assets/cut/
+/assets/sheets/
+/assets/*.py
+/assets/*.md
+/*.jpg
+/*.png
+!/icon.png

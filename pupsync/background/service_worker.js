@@ -14,13 +14,13 @@ const syncLock = PUPCalendarSync.createLock();
 let calendarWrites = 0;
 
 /** Tokens live in storage.session so they never touch disk. */
-const tokenStore = chrome.storage.session || chrome.storage.local;
+const tokenStore = chrome.storage.session;
 
 // Older versions kept the token in storage.local. Clear it once.
 chrome.storage.local.remove(PUPSYNC.STORAGE_KEYS.OAUTH_TOKEN).catch?.(() => {});
 
 async function clearCachedToken() {
-  await tokenStore.remove(PUPSYNC.STORAGE_KEYS.OAUTH_TOKEN);
+  await tokenStore?.remove(PUPSYNC.STORAGE_KEYS.OAUTH_TOKEN);
 }
 
 function buildAuthUrl(prompt) {
@@ -65,8 +65,8 @@ function runAuthFlow(url, interactive) {
  */
 async function getAuthToken(interactive) {
   const key = PUPSYNC.STORAGE_KEYS.OAUTH_TOKEN;
-  const stored = await tokenStore.get(key);
-  const cached = stored[key];
+  const stored = await tokenStore?.get(key);
+  const cached = stored?.[key];
   if (cached?.accessToken && cached.expiresAt > Date.now() + 60_000) {
     return cached.accessToken;
   }
@@ -82,7 +82,7 @@ async function getAuthToken(interactive) {
     result = await runAuthFlow(buildAuthUrl(''), true);
   }
 
-  await tokenStore.set({
+  await tokenStore?.set({
     [key]: {
       accessToken: result.accessToken,
       expiresAt: Date.now() + result.expiresIn * 1000
@@ -107,13 +107,14 @@ function resolveTermKey(message) {
 }
 
 /** Local map is scoped by term: { [termKey]: { [eventKey]: eventId } }. */
-async function saveTermMap(termKey, map) {
+async function saveTermMap(termKey, map, metadata = {}) {
   const k = PUPSYNC.STORAGE_KEYS.SYNCED_EVENTS_BY_TERM;
   const stored = await chrome.storage.local.get(k);
-  const byTerm = stored[k] || {};
+  const prior = stored[k];
+  const byTerm = prior && typeof prior === 'object' && !Array.isArray(prior) ? { ...prior } : {};
   if (map && Object.keys(map).length) byTerm[termKey] = map;
   else delete byTerm[termKey];
-  await chrome.storage.local.set({ [k]: byTerm });
+  await chrome.storage.local.set({ [k]: byTerm, ...metadata });
 }
 
 /**
@@ -134,35 +135,13 @@ async function withCalendar(interactive, fn) {
   return result;
 }
 
-function notifyProgress(tabId, current, total, counts = {}) {
-  const msg = {
-    type: PUPSYNC.MESSAGE_TYPES.IMPORT_PROGRESS,
-    current,
-    total,
-    created: counts.created || 0,
-    updated: counts.updated || 0
-  };
-  chrome.runtime.sendMessage(msg).catch(() => {});
-  if (tabId) chrome.tabs.sendMessage(tabId, msg).catch(() => {});
+function notifyImport(tabId, scope, message) {
+  const scoped = { ...message, ...scope };
+  chrome.runtime.sendMessage(scoped).catch(() => {});
+  if (tabId) chrome.tabs.sendMessage(tabId, scoped).catch(() => {});
 }
 
-function notifyComplete(tabId, result) {
-  const msg = {
-    type: PUPSYNC.MESSAGE_TYPES.IMPORT_COMPLETE,
-    created: result.created,
-    updated: result.updated,
-    total: result.total,
-    result
-  };
-  chrome.runtime.sendMessage(msg).catch(() => {});
-  if (tabId) chrome.tabs.sendMessage(tabId, msg).catch(() => {});
-}
-
-function notifyError(tabId, error) {
-  const msg = { type: PUPSYNC.MESSAGE_TYPES.IMPORT_ERROR, error };
-  chrome.runtime.sendMessage(msg).catch(() => {});
-  if (tabId) chrome.tabs.sendMessage(tabId, msg).catch(() => {});
-}
+const STORAGE_WARNING = 'Local sync history could not be saved. Reopen your schedule to check Calendar.';
 
 function friendlyError(result) {
   if (result?.status === 401) {
@@ -174,21 +153,10 @@ function friendlyError(result) {
   return result?.error || 'Unknown error';
 }
 
-async function runDryImport(events, tabId) {
-  let created = 0;
-  for (let i = 0; i < events.length; i++) {
-    console.log('[PUPSync DRY_RUN] Event', i + 1, '/', events.length, events[i].payload);
-    created++;
-    notifyProgress(tabId, i + 1, events.length, { created });
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const result = { created, updated: 0, unchanged: 0, removed: 0, total: events.length };
-  notifyComplete(tabId, result);
-  return result;
-}
-
-async function runImport(message, sender) {
-  const tabId = sender.tab?.id;
+async function runImport(message, termKey, onProgress) {
+  if (!termKey) return { error: PUPCalendarSync.NO_TERM_ERROR, noTerm: true };
+  const inputError = PUPUtils.calendarInputError(message.subjects, message.semesterStart, message.semesterEnd);
+  if (inputError) return { error: inputError };
   const events = PUPUtils.buildCalendarEvents(
     message.subjects,
     message.semesterStart,
@@ -197,66 +165,67 @@ async function runImport(message, sender) {
     message.noClassDates || [],
     { descriptionTemplate: message.descriptionTemplate }
   );
-  const termKey = resolveTermKey(message);
-  if (!termKey) {
-    notifyError(tabId, PUPCalendarSync.NO_TERM_ERROR);
-    return { error: PUPCalendarSync.NO_TERM_ERROR, noTerm: true };
+  if (DRY_RUN) {
+    for (let i = 0; i < events.length; i++) {
+      console.log('[PUPSync DRY_RUN] Event', i + 1, '/', events.length, events[i].payload);
+      onProgress(i + 1, events.length, { created: i + 1 });
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return { created: events.length, updated: 0, unchanged: 0, removed: 0, total: events.length, removableIds: [] };
   }
-  if (DRY_RUN) return runDryImport(events, tabId);
 
   calendarWrites += 1;
-  let result;
-  try {
-    result = await withCalendar(true, (client) =>
-      PUPCalendarSync.syncTerm({
-        client,
-        events,
-        termKey,
-        semesterStart: message.semesterStart,
-        semesterEnd: message.semesterEnd,
-        scheduleSubjectCodes: message.scheduleSubjectCodes,
-        keepSubjectCodes: message.keepSubjectCodes || [],
-        onProgress: (done, total, counts) => notifyProgress(tabId, done, total, counts)
-      })
-    );
-  } catch (err) {
-    notifyError(tabId, err.message);
-    return { error: err.message };
+  const result = await withCalendar(true, client => PUPCalendarSync.syncTerm({
+    client,
+    events,
+    termKey,
+    semesterStart: message.semesterStart,
+    semesterEnd: message.semesterEnd,
+    scheduleSubjectCodes: message.scheduleSubjectCodes,
+    keepSubjectCodes: message.keepSubjectCodes || [],
+    repeatedSubjectCodes: message.repeatedSubjectCodes,
+    confirmedDropIds: message.confirmedDropIds,
+    onProgress
+  }));
+  if (result.needsDropConfirmation) return result;
+
+  let warning;
+  if (result.map) {
+    const metadata = result.ok ? {
+      [PUPSYNC.STORAGE_KEYS.LAST_CALENDAR_SYNC]: new Date().toISOString(),
+      [PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM]: termKey
+    } : {};
+    try {
+      await saveTermMap(termKey, result.map, metadata);
+    } catch {
+      warning = STORAGE_WARNING;
+    }
   }
-
-  if (result.map) await saveTermMap(termKey, result.map);
-
   if (!result.ok) {
-    const msg = result.partial
-      ? PUPUtils.partialSyncText(result.done, result.total, friendlyError(result))
-      : friendlyError(result);
-    notifyError(tabId, msg);
-    return { error: msg, partial: !!result.partial, done: result.done, total: result.total };
+    if (result.partial) {
+      const uncertain = result.uncertain || 0;
+      const pending = Math.max(0, result.total - result.done - uncertain);
+      const steps = result.total === 1 ? 'step' : 'steps';
+      const error = `Confirmed ${result.done} of ${result.total} ${steps}, including ${result.removed || 0} removed. ${uncertain} unconfirmed, ${pending} pending. Import again to check Calendar and finish. ${friendlyError(result)}`;
+      return { ...result, pending, error, ...(warning && { storageWarning: warning }) };
+    }
+    return { ...result, error: friendlyError(result) };
   }
-
-  await chrome.storage.local.set({
-    [PUPSYNC.STORAGE_KEYS.LAST_CALENDAR_SYNC]: new Date().toISOString(),
-    [PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM]: termKey
-  });
-  const out = {
-    created: result.created,
-    updated: result.updated,
-    unchanged: result.unchanged,
-    removed: result.removed,
-    removedClasses: result.removedClasses || 0,
-    total: result.total,
-    removableCount: result.removableCount,
+  return {
+    ...result,
+    syncedEvents: result.map,
     removalSkipped: !!result.removalSkipped,
     removalHeld: result.removalHeld || 0,
-    termKey
+    ...(warning && { storageWarning: warning })
   };
-  notifyComplete(tabId, out);
-  return out;
 }
 
 async function runRemoveTerm(message) {
   const termKey = resolveTermKey(message);
   if (!termKey) return { ok: false, noTerm: true, error: PUPCalendarSync.NO_TERM_ERROR };
+  if (!PUPUtils.isValidDateRange(message.semesterStart, message.semesterEnd)) {
+    return { ok: false, error: 'Check the semester dates.' };
+  }
   if (DRY_RUN) return { ok: true, removed: 0, alreadyGone: 0, total: 0 };
   calendarWrites += 1;
   let result;
@@ -266,24 +235,35 @@ async function runRemoveTerm(message) {
         client,
         termKey,
         semesterStart: message.semesterStart,
-        semesterEnd: message.semesterEnd
+        semesterEnd: message.semesterEnd,
+        confirmedIds: message.confirmedIds
       })
     );
   } catch (err) {
     return { ok: false, error: err.message };
   }
+  if (result.needsRemovalConfirmation) return result;
   if (result.ok) {
-    await saveTermMap(termKey, null);
-    const stored = await chrome.storage.local.get(PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM);
-    if (stored[PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM] === termKey) {
-      await chrome.storage.local.remove([
-        PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM,
-        PUPSYNC.STORAGE_KEYS.LAST_CALENDAR_SYNC
-      ]);
+    try {
+      await saveTermMap(termKey, null);
+      const stored = await chrome.storage.local.get(PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM);
+      if (stored[PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM] === termKey) {
+        await chrome.storage.local.remove([
+          PUPSYNC.STORAGE_KEYS.LAST_SYNCED_TERM,
+          PUPSYNC.STORAGE_KEYS.LAST_CALENDAR_SYNC
+        ]);
+      }
+    } catch {
+      return { ...result, storageWarning: STORAGE_WARNING };
     }
     return result;
   }
-  return { ...result, error: result.partial ? `Removed ${result.removed} of ${result.total}, then stopped: ${friendlyError(result)}` : friendlyError(result) };
+  if (result.partial) {
+    const pending = result.total - result.removed - result.alreadyGone - (result.uncertain || 0);
+    const error = `Removed ${result.removed} of ${result.total}. ${result.alreadyGone} already gone, ${result.uncertain || 0} unconfirmed, ${pending} pending. Review Calendar before retrying. ${friendlyError(result)}`;
+    return { ...result, pending, error };
+  }
+  return { ...result, error: friendlyError(result) };
 }
 
 /** Silent check used when the popup opens. Never prompts, never writes to Calendar. */
@@ -295,6 +275,9 @@ async function checkSyncedEvents(message) {
   if (DRY_RUN) return { ok: false, syncedEvents: {} };
   const termKey = resolveTermKey(message);
   if (!termKey) return { ok: false, noTerm: true, syncedEvents: {} };
+  if (!PUPUtils.isValidDateRange(message.semesterStart, message.semesterEnd)) {
+    return { ok: false, error: 'Check the semester dates.', syncedEvents: {} };
+  }
   if (syncLock.busy) return staleCheck();
   const seen = calendarWrites;
   const token = await getAuthToken(false);
@@ -316,40 +299,33 @@ async function checkSyncedEvents(message) {
   // the undo count is only what Remove PUPSync classes would really delete.
   const map = {};
   for (const [k, ev] of Object.entries({ ...adoptable, ...matched })) map[k] = ev.id;
-  const legacyLookalikes = await countLegacyLookalikes(token, message);
-  if (seen !== calendarWrites || syncLock.busy) return staleCheck();
+  const removableIds = PUPCalendarSync.removableEvents(classified).map(event => event.id).sort();
+  const syncedHashes = {};
+  for (const [key, event] of Object.entries(matched)) {
+    const hash = event.extendedProperties?.private?.pupsyncHash;
+    if (hash) syncedHashes[key] = hash;
+  }
   const saved = await syncLock.run(async () => {
     if (seen !== calendarWrites) return { stale: true };
-    await saveTermMap(termKey, map);
+    let warning;
+    try {
+      await saveTermMap(termKey, map);
+    } catch {
+      warning = STORAGE_WARNING;
+    }
     return {
       ok: true,
       termKey,
       syncedEvents: map,
-      removableCount: PUPCalendarSync.removableEvents(classified).length,
-      legacyLookalikes
+      previewSnapshot: PUPCalendarSync.previewSnapshot(classified),
+      syncedHashes,
+      removableCount: removableIds.length,
+      removableIds,
+      ...(warning && { storageWarning: warning })
     };
   });
   if (!saved || saved.busy || saved.stale) return staleCheck();
   return saved;
-}
-
-/**
- * Warn-only: how many untagged v0.2.2-or-older class series sit in this
- * term. Read-only; any error just means no warning.
- */
-async function countLegacyLookalikes(token, message) {
-  const win = PUPCalendarSync.legacyScanWindow(message.semesterStart, message.semesterEnd);
-  if (!win || !Array.isArray(message.scheduleSubjectCodes) || !message.scheduleSubjectCodes.length) return 0;
-  try {
-    const items = await calendarClient(token).listWindow(win);
-    return PUPCalendarSync.findLegacyLookalikes(items, {
-      subjectCodes: message.scheduleSubjectCodes,
-      semesterStart: message.semesterStart,
-      semesterEnd: message.semesterEnd
-    }).length;
-  } catch {
-    return 0;
-  }
 }
 
 async function getAcademicCalendarCsv() {
@@ -398,7 +374,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false, error: 'No tab id' });
       return false;
     }
-    scrapeTabIdentity(tabId).then(sendResponse);
+    scrapeTabIdentity(tabId)
+      .then(result => sendResponse(result?.ok
+        ? { ok: true, firstName: result.firstName, identityKey: result.identityKey }
+        : { ok: false, error: 'Student identity unavailable' }))
+      .catch(() => sendResponse({ ok: false, error: 'Student identity unavailable' }));
     return true;
   }
 
@@ -417,18 +397,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === PUPSYNC.MESSAGE_TYPES.IMPORT) {
-    syncLock.run(() => runImport(message, sender)).then((res) =>
-      sendResponse(res?.busy ? { error: res.error } : res)
-    );
+    const scope = { operationId: message.operationId || crypto.randomUUID(), termKey: resolveTermKey(message) };
+    const notify = msg => notifyImport(sender.tab?.id, scope, msg);
+    const onProgress = (current, total, counts) =>
+      notify({ type: PUPSYNC.MESSAGE_TYPES.IMPORT_PROGRESS, ...counts, current, total });
+    syncLock.run(() => runImport(message, scope.termKey, onProgress))
+      .catch(err => ({ error: err.message }))
+      .then(result => {
+        const response = { ...result, ...scope };
+        if (!result.needsDropConfirmation && !result.busy) {
+          const type = result.error ? PUPSYNC.MESSAGE_TYPES.IMPORT_ERROR : PUPSYNC.MESSAGE_TYPES.IMPORT_COMPLETE;
+          notify({ ...response, type, result: response });
+        }
+        sendResponse(response);
+      });
     return true;
   }
 
   if (message?.type === PUPSYNC.MESSAGE_TYPES.REMOVE_TERM_EVENTS) {
-    syncLock.run(() => runRemoveTerm(message)).then(sendResponse);
+    syncLock.run(() => runRemoveTerm(message))
+      .catch(err => ({ ok: false, error: err.message }))
+      .then(result => sendResponse({ ...result, termKey: resolveTermKey(message) }));
     return true;
   }
 
   if (message?.type === PUPSYNC.MESSAGE_TYPES.PREVIEW_EVENTS) {
+    const inputError = PUPUtils.calendarInputError(message.subjects, message.semesterStart, message.semesterEnd);
+    if (!resolveTermKey(message) || inputError) {
+      sendResponse({ events: [], error: inputError || PUPCalendarSync.NO_TERM_ERROR });
+      return false;
+    }
     const events = PUPUtils.buildCalendarEvents(
       message.subjects,
       message.semesterStart,
@@ -487,22 +485,25 @@ async function maybeOpenPopupForTab(tabId) {
     if (!active || active.id !== tabId) return;
 
     const key = PUPSYNC.STORAGE_KEYS.AUTO_OPENED_TABS;
-    const seen = (await tokenStore.get(key))[key] || [];
+    const seen = (await chrome.storage.session.get(key))[key] || [];
     if (seen.includes(tabId)) return;
 
     await chrome.action.openPopup();
-    await tokenStore.set({ [key]: [...seen.slice(-50), tabId] });
+    await chrome.storage.session.set({ [key]: [...seen, tabId] });
   } catch (err) {
     // Already open, no focused window, or unsupported. Ignore.
     console.debug('[PUPSync] openPopup skipped:', err?.message || err);
   }
 }
 
+// Keep read/modify/write operations ordered across rapid navigation and tab closure.
+let tabUpdate = Promise.resolve();
+
 function scheduleAutoOpen(tabId) {
   if (autoOpenTimer) clearTimeout(autoOpenTimer);
   autoOpenTimer = setTimeout(() => {
     autoOpenTimer = null;
-    maybeOpenPopupForTab(tabId);
+    tabUpdate = tabUpdate.then(() => maybeOpenPopupForTab(tabId));
   }, AUTO_OPEN_DEBOUNCE_MS);
 }
 
@@ -517,12 +518,14 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
   scheduleAutoOpen(activeInfo.tabId);
 });
 
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const key = PUPSYNC.STORAGE_KEYS.AUTO_OPENED_TABS;
-  const seen = (await tokenStore.get(key))[key] || [];
-  if (seen.includes(tabId)) {
-    await tokenStore.set({ [key]: seen.filter((id) => id !== tabId) });
-  }
+chrome.tabs.onRemoved.addListener(tabId => {
+  tabUpdate = tabUpdate.then(async () => {
+    const key = PUPSYNC.STORAGE_KEYS.AUTO_OPENED_TABS;
+    const seen = (await chrome.storage.session?.get(key))?.[key];
+    if (Array.isArray(seen) && seen.includes(tabId)) {
+      await chrome.storage.session.set({ [key]: seen.filter(id => id !== tabId) });
+    }
+  }).catch(() => {});
 });
 
 function applyUninstallUrl() {

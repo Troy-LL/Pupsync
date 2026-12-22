@@ -106,6 +106,7 @@
     const tables = collectTables();
     const banners = collectBanners();
     const semesters = [];
+    const seenTables = new Set();
 
     for (const table of tables) {
       const headerRowIndex = isGradeTable(table);
@@ -113,6 +114,11 @@
       const subjects = parseSemester(table, headerRowIndex);
       if (!subjects.length) continue;
       const banner = termLabelForTable(table, banners);
+      // Ignore repeated identical SIAS markup within one term while retaining
+      // the same course when it appears in another term.
+      const signature = `${banner?.code || ''}|${banner?.semester || ''}|${table.outerHTML || ''}`;
+      if (seenTables.has(signature)) continue;
+      seenTables.add(signature);
       semesters.push({
         label: banner ? banner.raw : '',
         schoolYearCode: banner?.code || null,

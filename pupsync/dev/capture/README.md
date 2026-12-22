@@ -1,6 +1,6 @@
-# Real Google Calendar captures (store shots 1, 3 and 4)
+# Optional live Calendar test
 
-These shots must show the real Google Calendar with the fake schedule imported by the real extension. Never redraw Google's UI.
+The [store gallery](../../../store/screenshots/README.md) uses fictional preview data and needs no account. For live verification, import the fictional schedule with the extension. Keep account details out of captures.
 
 Use a test Google account, never a personal one.
 
@@ -25,21 +25,10 @@ Check without signing in: `node dev/capture/launch.mjs --check`.
 
 Click the PUPSync toolbar icon on the fake schedule tab, then Import to Calendar, and sign in with the test Google account.
 
-## 3. Capture (1280x800 store frame, product area below the 160px caption band)
+## 3. Check the result
 
-| Shot | Caption | What to show |
-|---|---|---|
-| 1 | Your PUPSIS schedule, now in Google Calendar | The fake SIAS table (left) and Google Calendar week view of **Sep 7 to 13, 2026** (right). That week has no holidays, so all classes show. |
-| 3 | Holidays and exam days skipped for you | Google Calendar month view of **October 2026**. Oct 12 to 17 (midterms) is empty, and Oct 22 (PUP founding anniversary) has no classes. |
-| 4 | Schedule changed? Import again, no duplicates | Change one thing in the popup (rename COMP 013 or recolor it), click Import Again and then Import to Calendar, and capture the success state ("1 updated") next to the same calendar week showing one event per class. |
+Compare the weekly events to the sample schedule. Check a no-class date and a normal class day. Change a class color and import again. Check that the original events were updated and that no duplicates appeared.
 
-Save the raw captures (no caption band) to `store/screenshots/_raw/`:
+Keep raw images private and outside the repository. Remove account names, email addresses and avatars before sharing any captures. The automatic store renderer does not consume live images.
 
-- `01-calendar-week.png`: Google Calendar week view, Sep 7 to 13, 2026
-- `03-october.png`: Google Calendar month view, October 2026
-- `04-popup-updated.png`: the popup success state after the re-import
-- `04-calendar-week.png`: the same week in Google Calendar after the re-import
-
-Then run `node ../store/tools/render-assets.mjs` from `pupsync/`. It frames any shot whose raw files exist and leaves the others on hold. Crop out the account avatar and email before saving.
-
-When done, use Remove PUPSync classes to clean up the test account's calendar.
+When done, use Remove PUPSync classes to clean up the test account’s calendar.

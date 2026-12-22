@@ -5,21 +5,13 @@ primary_target: "site/index.html"
 related_targets: []
 ---
 
----
-version: 1
-slug: "site-index-html"
-primary_target: "site/index.html"
-related_targets: []
----
-
-# Surface brief — site/index.html (Persuade)
+# PUPSync homepage
 
 - Mode: Persuade
-- Audience: PUP students between classes / enlistment week
-- Job: Believe PUPSync ends manual scheduling + Latin anxiety; install from Chrome Web Store
-- Proof: real week-grid + GWA exports and popup screenshots (site/assets/proof/)
-- Direction: Teen-magazine scrapbook fused to maroon Upsked identity; approved comp-a / SOT
-- Memorable moment: stamped brand → taped real product shots → Taglish checklist → Add to Chrome
-- CTA: Chrome Web Store (URL placeholder until publish); personal why section
-- Constraints: not official PUP; keep extension palette; no feature-card hero; no synthetic UI chrome
-- Open: real store URL when published
+- Audience: PUP students on SIAS, especially during enlistment
+- Primary task: Show how to preview the current schedule and import weekly classes into Google Calendar.
+- Supporting task: Explain GWA and estimated honors after the import workflow.
+- Evidence: Use real popup captures and exports with fictional data from `site/assets/product/`. Use a test account for Google Calendar imagery.
+- Identity: Calendar Plus with a folded corner, PUP maroon, neutral backgrounds, Bricolage Grotesque headings and DM Sans body text.
+- Action: Add to Chrome links to the existing PUPSync listing.
+- Constraints: Keep the unofficial status visible. Avoid synthetic interface controls, tilted screenshots and device frames.

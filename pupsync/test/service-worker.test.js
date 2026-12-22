@@ -58,7 +58,7 @@ function importMessage({ term, start, end }, scraped, imported = scraped) {
     calendarSubjects: imported
   });
 }
-const removeMessage = ({ term, start, end }) => ({ type: T.REMOVE_TERM_EVENTS, term, semesterStart: start, semesterEnd: end });
+const removeMessage = ({ term, start, end }, confirmedIds) => ({ type: T.REMOVE_TERM_EVENTS, term, semesterStart: start, semesterEnd: end, confirmedIds });
 const checkMessage = ({ term, start, end }) => ({ type: T.CHECK_SYNCED_EVENTS, term, semesterStart: start, semesterEnd: end });
 
 /** True only for the real, non-empty no-term error. */
@@ -70,7 +70,83 @@ const codesOf = (cal) =>
     .map((e) => `${e.extendedProperties?.private?.pupsyncTerm}|${e.extendedProperties?.private?.pupsyncSubjectCode}`)
     .sort();
 
+async function confirmProposedDrops(sw, cal, request) {
+  const writesBefore = cal.writes().length;
+  const review = await sw.send(request);
+  assert(review.needsDropConfirmation && review.drops?.length, 'Drop review names the proposed series');
+  assert(cal.writes().length === writesBefore, 'Drop review precedes all calendar writes');
+  return sw.send({ ...request, confirmedDropIds: review.drops?.map(({ id }) => id) || [] });
+}
+
 async function main() {
+  {
+    const cal = Fake.create();
+    const sw = loadServiceWorker({ calendar: cal });
+    const req = { ...importMessage(T1, [COMP016]), operationId: 'first-run' };
+    const result = await sw.send(req);
+    assert(result.operationId === req.operationId && sw.sent.every(m => m.operationId === req.operationId && m.termKey === '2627-first'), 'A07 all import broadcasts and callback identify the operation and term');
+    const check = await sw.send(checkMessage(T1));
+    assert(Object.keys(check.syncedHashes).length === 1 && JSON.stringify(check.syncedHashes) === JSON.stringify(result.syncedHashes), 'A07 returned hashes agree with the tagged check');
+    const [id] = result.removableIds;
+    const changed = { ...cal.events.get(id), id: 'remote-replacement' };
+    cal.events.delete(id);
+    cal.seed(changed);
+    cal.resetCalls();
+    const mismatch = await sw.send(removeMessage(T1, check.removableIds));
+    assert(mismatch.needsRemovalConfirmation && mismatch.removableIds.includes(changed.id) && cal.writes().length === 0, 'A07 swapped ID at same count requires fresh approval');
+    const held = await sw.send(removeMessage(T1));
+    assert(held.needsRemovalConfirmation && cal.events.size === 1, 'A07 missing confirmation never removes events');
+  }
+
+  {
+    const cal = Fake.create();
+    const sw = loadServiceWorker({ calendar: cal, local: { [K.SYNCED_EVENTS_BY_TERM]: 'broken' }, session: null });
+    const message = importMessage(T1, [COMP016]);
+    const set = sw.storage.local.set;
+    sw.storage.local.set = async () => { throw new Error('Quota exceeded'); };
+    const imported = await sw.send(message);
+    assert(imported.created === 1 && imported.storageWarning, 'A10 reports confirmed creation despite a metadata failure');
+    assert(sw.sent.filter(m => m.type === T.IMPORT_COMPLETE).length === 1, 'A10 emits one terminal broadcast');
+    assert(!(K.OAUTH_TOKEN in sw.storage.local.data), 'A12 missing session storage never sends a token to local storage');
+    const checked = await sw.send(checkMessage(T1));
+    assert(checked.ok && checked.storageWarning && checked.removableIds.length === 1, 'A10 a verified remote check survives local storage failure');
+    sw.storage.local.set = set;
+    cal.resetCalls();
+    const retry = await sw.send(message);
+    assert(retry.unchanged === 1 && !cal.writes().length, 'A10 recovery lists remote data without duplicating the series');
+    assert(Object.keys(sw.storage.local.data[K.SYNCED_EVENTS_BY_TERM]['2627-first']).length === 1, 'A10 retry repairs a malformed local map');
+    sw.storage.local.set = async () => { throw new Error('Quota exceeded'); };
+    const removed = await sw.send(removeMessage(T1, checked.removableIds));
+    assert(removed.ok && removed.removed === 1 && removed.storageWarning, 'A10 reports confirmed removal despite a metadata failure');
+  }
+
+  {
+    const session = { [K.AUTO_OPENED_TABS]: Array.from({ length: 51 }, (_, i) => i + 1) };
+    const sw = loadServiceWorker({ calendar: Fake.create(), session });
+    let currentTab = 52;
+    let opened = 0;
+    sw.ctx.chrome.action.openPopup = async () => { opened++; };
+    sw.ctx.chrome.tabs.get = async id => ({ id, url: 'https://sis2.pup.edu.ph/student/schedule', active: true });
+    sw.ctx.chrome.tabs.query = async () => [{ id: currentTab }];
+    await sw.ctx.maybeOpenPopupForTab(currentTab);
+    currentTab = 1;
+    await sw.ctx.maybeOpenPopupForTab(currentTab);
+    assert(opened === 1 && sw.storage.session.data[K.AUTO_OPENED_TABS].length === 52, 'A21 all live tab IDs are remembered');
+  }
+
+  {
+    const cal = Fake.create();
+    const sw = loadServiceWorker({ calendar: cal });
+    const request = importMessage({ ...T1, end: '2027-02-29' }, [COMP016]);
+    for (const type of [T.PREVIEW_EVENTS, T.IMPORT, T.REMOVE_TERM_EVENTS, T.CHECK_SYNCED_EVENTS]) {
+      const response = await sw.send({ ...request, type });
+      assert(response.error && !sw.authFlows.length && !cal.calls.length, `A11 ${type} checks invalid dates before Google access`);
+    }
+    const wrongTime = { ...COMP016, meetings: [{ day: 'Monday', time: { start: '08:60', end: '10:30' } }] };
+    const response = await sw.send(importMessage(T1, [wrongTime]));
+    assert(response.error && !sw.authFlows.length && !cal.calls.length, 'A11 rejects invalid slot times before Google access');
+  }
+
   // ---- K1: a missing term stops with an error and never falls back ----
 
   // K1.1 Second-sem import, SIAS header unparsed (term null), stale LAST_TERM from first sem.
@@ -171,7 +247,7 @@ async function main() {
     const parseErr = { ...COMP017, meetings: [], parseError: 'Could not read schedule' };
     const noMeeting = { ...GEED, meetings: [] };
     // The popup leaves parse errors out of the import list; no-meeting subjects build no events.
-    const r = await sw.send(importMessage(T1, [COMP016, parseErr, noMeeting], [COMP016, noMeeting]));
+    const r = await confirmProposedDrops(sw, cal, importMessage(T1, [COMP016, parseErr, noMeeting], [COMP016, noMeeting]));
     const deletes = cal.calls.filter((c) => c.method === 'DELETE').map((c) => c.id);
     assert(r.removed === 1, `K2.1 only the dropped class is removed (removed ${r.removed})`);
     assert(deletes.length === 1 && deletes[0] === ids.nstp, `K2.1 the one DELETE is the dropped class (${deletes.join(',')})`);
@@ -278,7 +354,7 @@ async function main() {
     const text = U.importSummaryText(r);
     assert(
       text ===
-        "Nothing changed. 3 classes in your calendar aren't on this page, so they were kept. Reload your SIAS schedule and import again. Dropped them? Undo, then import.",
+        "Nothing changed. 3 classes in your calendar aren't on this page, so they were kept. Reload your SIAS schedule. If you dropped a class, review its events in Google Calendar.",
       `K2.8 popup tells the student to reopen SIAS and import again (${text})`
     );
     const parts = U.importSummaryParts(r);
@@ -286,14 +362,14 @@ async function main() {
       parts &&
         parts.title === 'Nothing changed' &&
         parts.body ===
-          "3 classes in your calendar aren't on this page, so they were kept. Reload your SIAS schedule and import again. Dropped them? Undo, then import.",
+          "3 classes in your calendar aren't on this page, so they were kept. Reload your SIAS schedule. If you dropped a class, review its events in Google Calendar.",
       `K2.8 held result splits into a title and a body (${JSON.stringify(parts)})`
     );
     assert(U.importSummaryParts({ created: 1, removalHeld: 1 }) === null, 'K2.8 held parts only when nothing was added or updated');
     const removedHeld = U.importSummaryParts({ removed: 2, removedClasses: 1, removalHeld: 1 });
     assert(
       removedHeld && removedHeld.title === 'Up to date' &&
-        removedHeld.body === "Removed 2 events for a dropped class. 1 class in your calendar isn't on this page, so it was kept. Reload your SIAS schedule and import again. Dropped it? Undo, then import.",
+        removedHeld.body === "Removed 2 events for a dropped class. 1 class in your calendar isn't on this page, so it was kept. Reload your SIAS schedule. If you dropped a class, review its events in Google Calendar.",
       `K2.8 removed and held: Up to date title, both lines in the body (${JSON.stringify(removedHeld)})`
     );
   }
@@ -305,7 +381,7 @@ async function main() {
     await sw.send(importMessage(T1, [COMP016, COMP017, GEED, NSTP]));
     const nstp = idOf(cal, 'NSTP 002');
     cal.resetCalls();
-    const r = await sw.send(importMessage(T1, [COMP016, COMP017, GEED]));
+    const r = await confirmProposedDrops(sw, cal, importMessage(T1, [COMP016, COMP017, GEED]));
     const deletes = cal.calls.filter((c) => c.method === 'DELETE').map((c) => c.id);
     assert(deletes.length === 1 && deletes[0] === nstp, `K2.9 single drop: one DELETE, the dropped class (${deletes.join(',')})`);
     assert(r.removed === 1 && r.removalSkipped === false && !r.removalHeld, `K2.9 single drop: removed 1, not skipped, nothing held (${r.removed}, ${r.removalSkipped}, ${r.removalHeld})`);
@@ -328,7 +404,7 @@ async function main() {
     const r1 = await sw.send(importMessage(T1, [COMP016, COMP017, GEED, LECLAB]));
     assert(r1.created === 5, `K2.17 setup: 3 classes plus a lecture and a lab (${r1.created})`);
     cal.resetCalls();
-    const r = await sw.send(importMessage(T1, [COMP016, COMP017, GEED]));
+    const r = await confirmProposedDrops(sw, cal, importMessage(T1, [COMP016, COMP017, GEED]));
     const deletes = cal.calls.filter((c) => c.method === 'DELETE').length;
     assert(deletes === 2 && r.removed === 2, `K2.17 lecture+lab drop: both events removed (${deletes}, ${r.removed})`);
     assert(r.removedClasses === 1, `K2.17 lecture+lab drop: removedClasses is 1 (${r.removedClasses})`);
@@ -342,7 +418,7 @@ async function main() {
     const text = U.importSummaryText({ created: 1, updated: 0, unchanged: 0, removed: 0, removalHeld: 1 });
     assert(
       text ===
-        "In Google Calendar: 1 added. 1 class in your calendar isn't on this page, so it was kept. Reload your SIAS schedule and import again. Dropped it? Undo, then import.",
+        "In Google Calendar: 1 added. 1 class in your calendar isn't on this page, so it was kept. Reload your SIAS schedule. If you dropped a class, review its events in Google Calendar.",
       `K2.10 held note, singular (${text})`
     );
   }
@@ -371,7 +447,8 @@ async function main() {
       cal.resetCalls();
       // 1 of 1: the re-import has a different class, so the old one is the only code and all of them.
       const kept = c.keepNew ? [GEED] : all.slice(0, c.total - c.drop);
-      const r = await sw.send(importMessage(T1, kept));
+      const request = importMessage(T1, kept);
+      const r = c.held ? await sw.send(request) : await confirmProposedDrops(sw, cal, request);
       const deletes = cal.calls.filter((x) => x.method === 'DELETE').length;
       if (c.held) {
         assert(deletes === 0, `${c.name}: zero DELETEs (${deletes})`);
@@ -397,7 +474,7 @@ async function main() {
     const check = await sw.send(checkMessage(T1));
     assert(Object.keys(check.syncedEvents).length === 2, 'U.1 check map still lists the v0.2.3 event for update labels');
     assert(check.removableCount === 1, `U.1 check counts 1 removable (${check.removableCount})`);
-    const undo = await sw.send(removeMessage(T1));
+    const undo = await sw.send(removeMessage(T1, check.removableIds));
     assert(undo.ok && undo.removed + undo.alreadyGone === check.removableCount, `U.1 undo removed what the confirm said (${undo.removed})`);
     assert(cal.events.has(legacyId), 'U.1 v0.2.3 event left alone by undo');
   }
@@ -410,7 +487,7 @@ async function main() {
     const parseErr = { ...COMP017, meetings: [], parseError: 'Could not read schedule' };
     const imp = await sw.send(importMessage(T1, [COMP016, parseErr], [COMP016]));
     assert(imp.removableCount === 2, `U.2 import counts the kept parse-error event (${imp.removableCount})`);
-    const undo = await sw.send(removeMessage(T1));
+    const undo = await sw.send(removeMessage(T1, imp.removableIds));
     assert(undo.removed === 2, 'U.2 undo removes both');
   }
 
@@ -424,7 +501,7 @@ async function main() {
 
   // ---- Pre-0.2.3 duplicate risk: warn only, never adopt by title ----
 
-  // L.1 Untagged v0.2.2 class series are counted on popup open and never written.
+  // L.1 Opening lists only tagged events; untagged series are never written.
   {
     const cal = Fake.create();
     const untag = (ev) => {
@@ -446,7 +523,7 @@ async function main() {
     const before = JSON.stringify([ids, otherId, ownId, notOnSchedule].flat().map((id) => cal.events.get(id)));
     cal.resetCalls();
     const check = await sw.send({ ...checkMessage(T1), scheduleSubjectCodes: ['COMP 016', 'COMP 017'] });
-    assert(check.ok && check.legacyLookalikes === 2, `L.1 two v0.2.2 series counted (${check.legacyLookalikes})`);
+    assert(check.ok && cal.calls.length === 1 && new URL(cal.calls[0].url).searchParams.has('privateExtendedProperty'), 'L.1 opening reads only tagged series');
     assert(cal.writes().length === 0, 'L.1 the check makes zero writes');
     cal.resetCalls();
     const imp = await sw.send(importMessage(T1, [COMP016, COMP017]));
@@ -512,13 +589,13 @@ async function main() {
     const byTerm = sw.storage.local.data[K.SYNCED_EVENTS_BY_TERM];
     const map1 = byTerm[KEY1] || {};
     assert(
-      JSON.stringify(Object.keys(map1).sort()) === JSON.stringify(['COMP 016__0', 'COMP 017__0']),
+      JSON.stringify(Object.keys(map1).sort()) === JSON.stringify(U.buildCalendarEvents([COMP016, COMP017], T1.start, T1.end, {}, []).map(e => e.eventKey).sort()),
       `G.4 map saved under ${KEY1} (${JSON.stringify(map1)})`
     );
     assert(Object.values(map1).every((id) => cal.events.has(id)), 'G.4 map ids are real event ids');
     assert(Object.keys(byTerm).length === 2, 'G.4 other term map kept');
     assert(sw.storage.local.data[K.LAST_SYNCED_TERM] === KEY1, 'G.4 last synced term saved');
-    await sw.send(removeMessage(T1));
+    await sw.send(removeMessage(T1, Object.values(map1)));
     const after = sw.storage.local.data[K.SYNCED_EVENTS_BY_TERM];
     assert(!(KEY1 in after) && Object.keys(after).length === 1, 'G.4 undo drops only this term from the map');
     assert(!(K.LAST_SYNCED_TERM in sw.storage.local.data), 'G.4 undo clears last synced term');
@@ -531,8 +608,8 @@ async function main() {
     cal.failNext({ method: 'POST', status: 500, after: 2 });
     const r = await sw.send(importMessage(T1, [COMP016, COMP017, GEED]));
     assert(r.partial === true && r.done === 2 && r.total === 3, `G.5 partial 2 of 3 (${JSON.stringify(r)})`);
-    assert(/^Synced 2 of 3 events\. Import again to finish\. \S/.test(r.error || '') && !/\.\./.test(r.error || ''), `G.5 n-of-m message (${r.error})`);
-    assert(/Import again to finish/.test(r.error || ''), 'G.5 message says how to finish');
+    assert(r.uncertain === 1 && r.pending === 0 && /Confirmed 2 of 3 steps/.test(r.error || ''), `G.5 n-of-m message (${r.error})`);
+    assert(/Import again to check Calendar and finish/.test(r.error || ''), 'G.5 message says how to finish');
     const map = sw.storage.local.data[K.SYNCED_EVENTS_BY_TERM][KEY1];
     assert(Object.keys(map).length === 2, 'G.5 the two finished classes are saved');
     const progress = sw.sent.filter((m) => m.type === T.IMPORT_PROGRESS).map((m) => `${m.current}/${m.total}`);
@@ -551,7 +628,7 @@ async function main() {
     const sw = loadServiceWorker({ calendar: cal });
     cal.failNext({ method: 'POST', status: 500, after: 0 });
     const r = await sw.send(importMessage(T1, [COMP016]));
-    assert(r.partial && /^Synced 0 of 1 event\. Import again to finish\. \S/.test(r.error || ''), `G.6 service worker: one-event partial is singular (${r.error})`);
+    assert(r.partial && /^Confirmed 0 of 1 step, including 0 removed\. 1 unconfirmed, 0 pending/.test(r.error || ''), `G.6 service worker: one-event partial is singular (${r.error})`);
     // A lecture+lab class is two events, so the line counts 2, and says events.
     const cal2 = Fake.create();
     const sw2 = loadServiceWorker({ calendar: cal2 });
@@ -564,7 +641,7 @@ async function main() {
     };
     cal2.failNext({ method: 'POST', status: 500, after: 1 });
     const r2 = await sw2.send(importMessage(T1, [LECLAB]));
-    assert(r2.partial && /^Synced 1 of 2 events\. Import again to finish\. \S/.test(r2.error || ''), `G.6 lecture+lab class: Synced 1 of 2 events (${r2.error})`);
+    assert(r2.partial && /^Confirmed 1 of 2 steps, including 0 removed\. 1 unconfirmed, 0 pending/.test(r2.error || ''), `G.6 lecture+lab class: Synced 1 of 2 events (${r2.error})`);
   }
 
   // G.7 Another extension cannot import or remove with this extension's token.
@@ -617,7 +694,7 @@ async function main() {
     const check = await checkP;
     const map = (sw.storage.local.data[K.SYNCED_EVENTS_BY_TERM] || {})[KEY1] || {};
     assert(
-      map['COMP 016__0'] && map['COMP 017__0'],
+      U.buildCalendarEvents([COMP016, COMP017], T1.start, T1.end, {}, []).every(event => map[event.eventKey]),
       `G.8 stored map still has both classes (${JSON.stringify(map)})`
     );
     assert(check.ok === false, `G.8 stale check is not applied (${JSON.stringify(check)})`);

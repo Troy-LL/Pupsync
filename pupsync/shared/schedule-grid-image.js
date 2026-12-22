@@ -48,13 +48,14 @@ if (!PUPGridImage) {
     },
 
     textColorForHex(hex) {
-      const h = (hex || '#000').replace('#', '');
-      if (h.length < 6) return this.COLORS.lightText;
-      const r = parseInt(h.slice(0, 2), 16);
-      const g = parseInt(h.slice(2, 4), 16);
-      const b = parseInt(h.slice(4, 6), 16);
-      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-      return lum > 0.55 ? this.COLORS.darkText : this.COLORS.lightText;
+      const match = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+      if (!match) return '#000000';
+      const h = match[1];
+      const channels = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+        .map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+      return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+        ? '#000000' : '#ffffff';
     },
 
     /** Compact range for chips: "9:00a–10:30a" (falls back to block.timeLabel). */
@@ -244,8 +245,8 @@ if (!PUPGridImage) {
      * No Lec/Lab.
      */
     blockTextLines(block, bw, bh, { showTime = true } = {}) {
-      const padX = 6;
-      const maxW = Math.max(bw - padX * 2, 8);
+      const padX = bw < 45 ? 2 : 6;
+      const maxW = Math.max(bw - padX * 2, 0);
       const titleSize = this.TITLE_SIZE;
       const custom = String(block?.chipLabel || '').trim();
       const title = custom ? custom : this.chipTitleForWidth(block, maxW);
@@ -280,7 +281,15 @@ if (!PUPGridImage) {
           muted: true
         });
       }
-      return { lines, padX };
+      const fitted = lines.map((line) => {
+        if (this.measureTextWidth(line.text, line.size, line.weight) <= maxW) return line;
+        const ellipsis = '…';
+        if (this.measureTextWidth(ellipsis, line.size, line.weight) > maxW) return null;
+        let text = Array.from(line.text);
+        while (text.length && this.measureTextWidth(text.join('') + ellipsis, line.size, line.weight) > maxW) text.pop();
+        return text.length ? { ...line, text: text.join('') + ellipsis } : null;
+      }).filter(Boolean);
+      return { lines: fitted, padX };
     },
 
     /** Short section: "3 - BSIT 3-3" → "BSIT 3-3"; "1N - BSIT 2-1N" → "1N" */
@@ -403,7 +412,7 @@ if (!PUPGridImage) {
       const parts = [];
 
       parts.push(
-        `<svg xmlns="http://www.w3.org/2000/svg" class="schedule-grid-svg" viewBox="0 0 ${L.width} ${L.height}" width="100%" height="100%" preserveAspectRatio="none" role="img" aria-label="${this.esc(options.ariaLabel || 'Weekly schedule')}">`
+        `<svg xmlns="http://www.w3.org/2000/svg" class="schedule-grid-svg" viewBox="0 0 ${L.width} ${L.height}" width="100%" height="100%" preserveAspectRatio="none" role="group" aria-label="${this.esc(options.ariaLabel || 'Weekly schedule')}">`
       );
       parts.push(
         `<rect width="${L.width}" height="${L.height}" fill="${C.surface}"/>`
@@ -445,7 +454,7 @@ if (!PUPGridImage) {
         `<rect x="${L.gridLeft}" y="${L.bodyTop}" width="${L.gridW}" height="${L.bodyH}" fill="none" stroke="${C.headerBorder}" stroke-width="1"/>`
       );
 
-      for (const block of model.blocks) {
+      for (const [blockIndex, block] of model.blocks.entries()) {
         const dayIdx = L.days.indexOf(block.day);
         if (dayIdx === -1) continue;
         const colX = L.gridLeft + dayIdx * L.colW;
@@ -459,33 +468,39 @@ if (!PUPGridImage) {
           showTime: true
         });
         const custom = String(block.chipLabel || '').trim();
-        const displayTitle = custom || lines[0]?.text || block.subjectCode || '';
+        const displayTitle = custom || this.chipTitleForWidth(block, Math.max(bw - 12, 0)) || block.subjectCode || '';
 
+        const slotName = [block.subjectCode, block.description, block.section,
+          block.day, block.timeLabel || this.compactBlockTime(block), block.type]
+          .filter(Boolean).join(', ');
+        const visibleName = lines.map((line) => line.text).join(' ');
+        const accessibleName = [visibleName, `Edit schedule: ${slotName}`].filter(Boolean).join('. ');
+        const clipId = `schedule-block-clip-${blockIndex}`;
+        parts.push(`<clipPath id="${clipId}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}"/></clipPath>`);
         parts.push(
-          `<g class="schedule-block" data-code="${this.esc(block.subjectCode)}" data-meeting-index="${block.meetingIndex ?? 0}" data-label="${this.esc(displayTitle)}" role="button" tabindex="0" style="cursor:pointer">`
+          `<g class="schedule-block" data-code="${this.esc(block.subjectCode)}" data-subject-key="${this.esc(block.subjectKey || block.subjectCode)}" data-meeting-index="${block.meetingIndex ?? 0}" data-label="${this.esc(displayTitle)}" role="button" tabindex="0" aria-label="${this.esc(accessibleName)}" style="cursor:pointer">`
         );
-        parts.push(
-          `<title>Edit grid label: ${this.esc(block.subjectCode)}</title>`
-        );
+        parts.push(`<title>${this.esc(accessibleName)}</title>`);
         parts.push(
           `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${this.BLOCK_RADIUS}" ry="${this.BLOCK_RADIUS}" fill="${this.esc(block.colorHex)}" stroke="rgba(17,17,17,0.06)" stroke-width="1"/>`
         );
 
+        parts.push(`<g clip-path="url(#${clipId})" aria-hidden="true">`);
         let y = by + 5 + (lines[0]?.size || 11);
         for (const line of lines) {
           if (y > by + bh - 3) break;
-          const opacity = line.muted ? ' fill-opacity="0.88"' : '';
+          const opacity = '';
           parts.push(
             `<text x="${bx + padX}" y="${y}" fill="${textColor}"${opacity} font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="${line.size}" font-weight="${line.weight}" pointer-events="none">${this.esc(line.text)}</text>`
           );
           y += line.size + 3;
         }
-        parts.push('</g>');
+        parts.push('</g></g>');
       }
 
       parts.push('</svg>');
       const wrap = document.createElement('div');
-      wrap.innerHTML = parts.join('');
+      wrap.innerHTML = parts.join('\n');
       return wrap.firstElementChild;
     },
 
@@ -511,6 +526,42 @@ if (!PUPGridImage) {
       }
     },
 
+    agendaEntry(block) {
+      return [block.day, block.timeLabel || this.compactBlockTime(block),
+        block.subjectCode, block.description, block.chipLabel, block.section, block.type]
+        .filter(Boolean).join(' · ');
+    },
+
+    /** Full details remain available in the image even when a grid block is tiny. */
+    agendaLines(ctx, model, width) {
+      ctx.font = '400 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const lines = [];
+      for (const block of model.blocks) {
+        const text = this.agendaEntry(block);
+        let line = '';
+        for (const word of text.split(/\s+/)) {
+          const candidate = line ? `${line} ${word}` : word;
+          if (ctx.measureText(candidate).width <= width) {
+            line = candidate;
+            continue;
+          }
+          if (line) lines.push(line);
+          line = '';
+          // Split an unbroken token only when it cannot fit on a line.
+          for (const char of word) {
+            if (line && ctx.measureText(line + char).width > width) {
+              lines.push(line);
+              line = '';
+            }
+            line += char;
+          }
+        }
+        if (line) lines.push(line);
+        lines.push('');
+      }
+      return lines;
+    },
+
     /** High-res canvas for PNG download (same geometry as SVG). */
     drawWeekGridCanvas(model, options = {}) {
       const C = this.COLORS;
@@ -518,20 +569,23 @@ if (!PUPGridImage) {
       const scale = options.scale ?? 1;
       const footerH = options.footer ? 26 : 0;
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(L.width * scale);
-      canvas.height = Math.round((L.height + footerH) * scale);
       const ctx = canvas.getContext('2d');
+      const agenda = this.agendaLines(ctx, model, L.width - 32);
+      const agendaHeight = 40 + agenda.length * 20;
+      canvas.width = Math.round(L.width * scale);
+      canvas.height = Math.round((L.height + agendaHeight + footerH) * scale);
       ctx.scale(scale, scale);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
 
       ctx.fillStyle = C.surface;
-      ctx.fillRect(0, 0, L.width, L.height + footerH);
+      ctx.fillRect(0, 0, L.width, L.height + agendaHeight + footerH);
       ctx.fillStyle = C.gridBg;
       ctx.fillRect(L.gridLeft, L.bodyTop, L.gridW, L.bodyH);
 
       const corner = this.cornerSectionLabel(model);
-      if (corner) {
+      // The agenda always carries the full section. Omit a badge that cannot fit.
+      if (corner && this.measureTextWidth(corner, corner.length > 3 ? 9 : 10, 700) <= L.axisW - 16) {
         const b = this.cornerBadgeLayout(L, corner);
         this.roundRectPath(ctx, b.x, b.y, b.w, b.h, 4);
         ctx.fillStyle = C.maroon;
@@ -606,19 +660,32 @@ if (!PUPGridImage) {
         const { lines, padX } = this.blockTextLines(block, bw, bh, {
           showTime: true
         });
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(bx, by, bw, bh);
+        ctx.clip();
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         let y = by + 6;
         for (const line of lines) {
           if (y + line.size > by + bh - 2) break;
           ctx.font = `${line.weight} ${line.size}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-          ctx.globalAlpha = line.muted ? 0.88 : 1;
+          ctx.globalAlpha = 1;
           ctx.fillStyle = textColor;
           ctx.fillText(line.text, bx + padX, y);
           ctx.globalAlpha = 1;
           y += line.size + 3;
         }
+        ctx.restore();
       }
+
+      ctx.fillStyle = C.text;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('Schedule details', 16, L.height + 12);
+      ctx.font = '400 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      agenda.forEach((line, i) => ctx.fillText(line, 16, L.height + 40 + i * 20));
 
       if (options.footer) {
         ctx.font =
@@ -626,7 +693,7 @@ if (!PUPGridImage) {
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = C.textMuted;
-        ctx.fillText(options.footer, L.width - L.pad, L.height + footerH / 2 - 2);
+        ctx.fillText(options.footer, L.width - L.pad, L.height + agendaHeight + footerH / 2 - 2);
       }
 
       return canvas;

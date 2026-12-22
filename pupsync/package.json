@@ -2,12 +2,16 @@
   "name": "pupsync",
   "private": true,
   "description": "PUP SIAS schedule to Google Calendar Chrome extension. Version lives in manifest.json only.",
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "pngjs": "7.0.0"
+  },
   "scripts": {
     "dev": "node dev/server.js",
-    "test": "node test/parse-schedule.test.js && node test/scrape-contracts.test.js && node test/calendar-sync.test.js && node test/service-worker.test.js && node test/term-data.test.js",
+    "test": "node test/parse-schedule.test.js && node test/scrape-contracts.test.js && node test/calendar-sync.test.js && node test/service-worker.test.js && node test/term-data.test.js && node test/meeting-identity.test.js && node test/grid.test.js && node test/grade-integrity.test.js && node test/identity.test.js",
     "test:e2e": "node test/e2e-smoke.mjs",
     "package": "node scripts/package.mjs",
-    "icons": "python scripts/generate_icons.py",
+    "icons": "node scripts/generate-icons.cjs",
     "test:all": "npm test && npm run test:e2e"
   }
 }

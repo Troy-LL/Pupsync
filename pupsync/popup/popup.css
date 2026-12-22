@@ -133,6 +133,7 @@ body.popup-wide .cal-title-input {
   margin-bottom: 4px;
   letter-spacing: -0.025em;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .landing-tagline {
@@ -210,6 +211,8 @@ body.popup-wide .cal-title-input {
 }
 
 .home-ov-row .v {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
   color: var(--text);
   text-align: right;
@@ -372,7 +375,7 @@ body.popup-wide .cal-title-input {
 
 .landing-hint,
 #state-a-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   line-height: 1.45;
   margin: 0;
@@ -614,6 +617,27 @@ body.popup-wide .cal-title-input {
   color: var(--text-muted);
 }
 
+.chip-edit-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chip-edit-actions button {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--maroon);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--maroon);
+  cursor: pointer;
+}
+
+.chip-edit-actions button:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: 2px;
+}
+
 /* Shared color panel: swatch grids + hex box. No <input type="color"> (its OS
    chooser steals focus and closes the popup) and no sliders (dragging a thin
    track in a 320px popup is worse than tapping a swatch). */
@@ -643,12 +667,13 @@ body.popup-wide .cal-title-input {
 }
 
 .swatch-grid-ramp {
-  grid-template-columns: repeat(11, 1fr);
+  grid-template-columns: repeat(8, 1fr);
 }
 
 .swatch {
   aspect-ratio: 1;
-  min-width: 0;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 5px;
@@ -711,15 +736,15 @@ body.popup-wide .cal-title-input {
   background: var(--surface-soft);
 }
 
-.schedule-grid-footer .btn-skipped {
+.schedule-grid-panel > .btn-skipped {
+  display: block;
+  margin: 4px 8px;
   min-height: 32px;
-  margin-right: auto;
-  margin-left: -10px;
   font-size: 11px;
   color: var(--text-muted);
 }
 
-.schedule-grid-footer .btn-skipped[hidden] {
+.schedule-grid-panel > .btn-skipped[hidden] {
   display: none;
 }
 
@@ -768,8 +793,6 @@ body.popup-wide .subject-list-panel .subjects {
 }
 
 .subjects-dim {
-  opacity: 0.5;
-  pointer-events: none;
   max-height: 180px;
 }
 
@@ -777,28 +800,12 @@ body.popup-wide .subjects-dim {
   max-height: 220px;
 }
 
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .subject-row {
   position: relative;
   z-index: 1;
   padding: 8px 12px;
   border-bottom: 1px solid var(--maroon-border);
-  transition:
-    background-color 150ms var(--ease-out),
-    opacity 180ms var(--ease-out),
-    filter 180ms var(--ease-out);
-  animation: row-in 180ms var(--ease-out) both;
-  animation-delay: calc(var(--row-index, 0) * 25ms);
+  transition: background-color 150ms var(--ease-out);
 }
 
 .subject-row.has-open-color-menu,
@@ -813,8 +820,8 @@ body.popup-wide .subjects-dim {
 }
 
 .subject-row.is-excluded {
-  opacity: 0.52;
-  filter: grayscale(0.25);
+  background: var(--surface-soft);
+  color: var(--text-muted);
 }
 
 .subject-row:last-child {
@@ -935,6 +942,11 @@ body.popup-wide .subjects-dim {
 .schedule-tag.is-overridden {
   color: var(--maroon);
   font-weight: 600;
+}
+
+.tag-override-pill[hidden],
+.btn-reset-subject-sched[hidden] {
+  display: none;
 }
 
 .tag-override-pill {
@@ -1555,8 +1567,15 @@ body.popup-wide .subjects-dim {
   overflow-y: auto;
 }
 
+.preview-list:focus-visible,
+.subjects-dim:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: -2px;
+}
+
 .preview-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
@@ -1579,9 +1598,7 @@ body.popup-wide .subjects-dim {
 .preview-code-day {
   font-weight: 600;
   color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .preview-type {
@@ -1796,6 +1813,11 @@ body.popup-wide .state-c .progress-wrap {
   overflow: hidden;
 }
 
+.progress-track:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: 2px;
+}
+
 .progress-fill {
   height: 100%;
   width: 100%;
@@ -1804,6 +1826,22 @@ body.popup-wide .state-c .progress-wrap {
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform var(--duration-quick) var(--ease-out);
+}
+
+@media (forced-colors: active) {
+  .progress-track {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+
+  .progress-track:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .progress-fill {
+    background: Highlight;
+  }
 }
 
 .spinner {
@@ -1829,6 +1867,15 @@ body.popup-wide .state-c .progress-wrap {
 }
 
 /* Success */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .success-banner {
   padding: 18px 14px 12px;
   text-align: center;
@@ -1966,6 +2013,7 @@ body.popup-wide .success-banner {
   color: var(--text);
   max-width: 100%;
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .gwa-standing.ok {
@@ -2293,7 +2341,7 @@ body.popup-wide .success-banner {
 .gwa-note {
   margin-top: 12px;
   padding: 0 2px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-muted);
   line-height: 1.45;
 }
@@ -2390,6 +2438,14 @@ body.popup-wide .success-banner {
   margin-bottom: 8px;
 }
 
+#removal-targets {
+  max-height: 128px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+
 .undo-confirm-actions {
   display: flex;
   gap: 6px;
@@ -2469,7 +2525,7 @@ body.popup-wide .success-banner {
 }
 
 .desc-hint {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--text-muted);
 }
@@ -2499,8 +2555,7 @@ body.popup-wide .success-banner {
 
 .new-sem-hint[hidden],
 .new-sem-banner[hidden],
-.review-ask[hidden],
-.report-status[hidden] {
+.review-ask[hidden] {
   display: none;
 }
 
@@ -2627,8 +2682,50 @@ body.popup-wide .success-banner {
   outline-offset: 2px;
 }
 
+.report-panel {
+  padding: 8px 12px;
+  border-top: 1px solid var(--maroon-border);
+  background: var(--surface);
+}
+
+.report-panel label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.report-panel textarea {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--maroon-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.report-panel textarea:focus-visible {
+  outline: 2px solid var(--maroon);
+  outline-offset: 1px;
+}
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.report-actions .btn-text {
+  margin-left: 0;
+}
+
 .report-status {
-  padding: 0 12px 8px;
+  margin: 0;
   font-size: 11px;
   line-height: 1.4;
   color: var(--text-muted);

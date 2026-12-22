@@ -4,209 +4,236 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PUPSync Privacy Policy</title>
-  <style>
-    :root {
-      --maroon: #7a0019;
-      --text: #2a1a1e;
-      --muted: #5c454a;
-      --bg: #faf5f6;
-      --card-bg: #ffffff;
-      --border: #e8d7da;
-    }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      color: var(--text);
-      background: var(--bg);
-      line-height: 1.6;
-    }
-    main {
-      max-width: 44rem;
-      margin: 0 auto;
-      padding: 2.5rem 1.25rem 4rem;
-    }
-    h1 {
-      font-size: 2rem;
-      color: var(--maroon);
-      margin: 0 0 0.35rem;
-      line-height: 1.2;
-    }
-    .meta {
-      color: var(--muted);
-      font-size: 0.95rem;
-      margin-bottom: 2rem;
-    }
-    h2 {
-      font-size: 1.25rem;
-      margin: 2rem 0 0.6rem;
-      color: var(--maroon);
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 0.35rem;
-    }
-    h3 {
-      font-size: 1.05rem;
-      margin: 1.25rem 0 0.4rem;
-      color: var(--text);
-    }
-    p, li { font-size: 1rem; }
-    ul { padding-left: 1.3rem; }
-    li { margin-bottom: 0.45rem; }
-    a { color: var(--maroon); font-weight: 500; }
-    .box {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1rem 1.25rem;
-      margin: 1.25rem 0;
-    }
-    code {
-      background: rgba(122, 0, 25, 0.08);
-      padding: 0.15em 0.35em;
-      border-radius: 4px;
-      font-size: 0.9em;
-    }
-  </style>
+  <meta name="description" content="How PUPSync handles SIAS schedules, grades and Google Calendar data, how to remove local data and how to revoke access." />
+  <meta name="theme-color" content="#faf8f8" />
+  <link rel="canonical" href="https://pupsync.niched.tech/privacy-policy.html" />
+  <link rel="icon" href="icon.png" type="image/png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="privacy.css" />
 </head>
-<body>
-  <main>
-    <p class="meta" style="margin-bottom:1rem"><a href="/">PUPSync homepage</a></p>
-    <h1>PUPSync Privacy Policy</h1>
-    <p class="meta">Last updated: October 22, 2026</p>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
 
-    <p>
-      PUPSync is a free Chrome browser extension designed for Polytechnic University of the Philippines (PUP)
-      students. PUPSync allows students to export their official Student Information and Accounting System (SIAS)
-      class schedule into Google Calendar and compute their General Weighted Average (GWA) and Latin honors standing.
-    </p>
-    <p>
-      This Privacy Policy outlines how PUPSync accesses, handles, stores, and protects user data, including sensitive
-      Google user data and student academic information.
-    </p>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="/">
+        <img src="icon.png" width="32" height="32" alt="" />
+        <span translate="no">PUPSync</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="/#how">How it works</a>
+        <a href="/#data">Your data</a>
+        <a href="/#faq">FAQ</a>
+        <a class="btn btn-sm" data-store href="https://chromewebstore.google.com/detail/pupsync/lajkaclhliicgdfdlnfioaodjnkjmedp" target="_blank" rel="noopener">Add to Chrome</a>
+      </nav>
+    </div>
+  </header>
 
-    <h2>Who We Are</h2>
-    <p>
-      PUPSync is an independent student and alumni open-source project. It is not affiliated with, endorsed by, or an official
-      product of the Polytechnic University of the Philippines.
-    </p>
-    <p>
-      For privacy inquiries, support, or data protection questions, you may contact the developer directly at
-      <a href="mailto:support@niched.tech">support@niched.tech</a> or visit the project repository on
-      <a href="https://github.com/Troy-LL/Pupsync" rel="noopener">GitHub</a>.
-    </p>
+  <main id="main" class="policy">
+    <div class="policy-intro">
+      <div class="wrap">
+        <h1>Privacy policy</h1>
+        <p>How PUPSync handles your SIAS schedule, grades and Google Calendar data, and how you can manage access.</p>
+        <p class="policy-date">This policy covers version 0.4.0 and <a href="#previous">differences in version 0.3.0</a>.</p>
+        <p class="policy-date">Last updated <time datetime="2026-12-23">December 23, 2026</time></p>
+      </div>
+    </div>
 
-    <h2>Data We Access and How We Use It</h2>
-    <ul>
-      <li>
-        <strong>SIAS Academic Pages (<code>*.pup.edu.ph</code>)</strong>: When you open the extension while browsing
-        your SIAS schedule, grades, or home page, PUPSync reads the rendered page content (class meeting times, subject titles,
-        grades, and displayed student name) solely to present the schedule grid and calculate your GWA locally inside the popup.
-      </li>
-      <li>
-        <strong>Google Calendar (<code>https://www.googleapis.com/auth/calendar.events</code>)</strong>: If and only when you
-        explicitly choose <em>"Import to Calendar"</em>, PUPSync requests permission to add recurring events for your classes to
-        your primary Google Calendar. PUPSync marks each event it creates with a private PUPSync tag and the semester. It reads
-        back only events carrying that tag, and it updates or removes only those events: when you import again, when a class
-        is dropped from that semester's schedule, or when you click <em>"Remove PUPSync classes"</em>. Events you create yourself
-        are never changed or deleted.
-      </li>
-      <li>
-        <strong>Local Extension Storage</strong>: PUPSync saves user preferences (such as custom subject colors, class names,
-        the event description template, semester start/end dates, a cached first name for the in-popup greeting, and the IDs of
-        the calendar events it created) locally on your device using Chrome’s <code>chrome.storage.local</code> API. The
-        temporary OAuth access token is kept in <code>chrome.storage.session</code>, which stays in memory and is cleared when
-        you close the browser.
-      </li>
-      <li>
-        <strong>Problem reports and the uninstall survey (optional)</strong>: If you click <em>"Report a problem"</em>, PUPSync
-        copies a short summary to your clipboard (extension version, browser version, which SIAS page was open, the semester,
-        how many subjects were read, and which subject codes could not be read) and opens our support form or an email to
-        support. It never includes your name, student number, faculty, section or grades, and nothing is sent unless you submit
-        it yourself. When you uninstall PUPSync, Chrome may open a one-question survey form. Answering is optional, and anything
-        you type there is handled by the form provider (Google Forms).
-      </li>
-    </ul>
+    <div class="wrap policy-layout">
+      <nav class="policy-index" aria-labelledby="index-heading">
+        <h2 id="index-heading">On this page</h2>
+        <ul>
+          <li><a href="#about">Who we are</a></li>
+          <li><a href="#data">What we access</a></li>
+          <li><a href="#previous">Version 0.3.0</a></li>
+          <li><a href="#safeguards">Data protection</a></li>
+          <li><a href="#google">Google API use</a></li>
+          <li><a href="#limits">What we don’t do</a></li>
+          <li><a href="#retention">Retention and deletion</a></li>
+          <li><a href="#children">Children’s privacy</a></li>
+          <li><a href="#changes">Policy changes</a></li>
+          <li><a href="#contact">Contact us</a></li>
+        </ul>
+      </nav>
 
-    <h2>Data Protection Mechanisms for Sensitive Data</h2>
-    <p>
-      We implement rigorous technical and organizational safeguards to ensure all sensitive data and Google user data are protected:
-    </p>
-    <ul>
-      <li>
-        <strong>Encryption in Transit:</strong> All communications with external APIs, including Google Calendar API endpoints
-        (<code>https://www.googleapis.com/*</code>) and PUP SIAS servers (<code>https://*.pup.edu.ph/*</code>), are strictly
-        enforced over HTTPS using Transport Layer Security (TLS 1.2 / TLS 1.3) encryption. Unencrypted HTTP transmissions are never used.
-      </li>
-      <li>
-        <strong>Sandboxed Client-Side Storage:</strong> PUPSync does not operate an external database or backend server.
-        User preferences are stored solely within Google Chrome's sandboxed extension storage (<code>chrome.storage.local</code>),
-        and temporary authentication tokens only in session memory (<code>chrome.storage.session</code>). This sandbox is isolated by the browser operating
-        environment and cannot be accessed by other websites, extensions, or unauthorized third parties.
-      </li>
-      <li>
-        <strong>OAuth Token Protection & Minimal Scoping:</strong> Authentication with Google is managed through Chrome's
-        secure <code>chrome.identity</code> OAuth 2.0 implementation. OAuth tokens are granted only for the minimal necessary scope
-        (<code>calendar.events</code>) to create, update and remove the class events PUPSync made. Tokens are stored only temporarily on the client device, are never
-        logged, and are never transmitted to any external server.
-      </li>
-      <li>
-        <strong>Zero Remote Storage / Zero Third-Party Transmission:</strong> Your schedule, grades, personal identification,
-        and Google Calendar data never leave your local browser session and are never transmitted to the developer or any third party.
-      </li>
-      <li>
-        <strong>User Control and Immediate Revocation:</strong> You can revoke PUPSync’s access to your Google account at any time
-        via <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account Permissions</a>. Revoking access
-        instantly invalidates all active tokens.
-      </li>
-    </ul>
+      <article class="policy-text">
+        <h2 id="about" tabindex="-1">Who we are</h2>
+        <p>
+          PUPSync is a free, open-source Chrome extension built by students and alumni. It helps students at the
+          Polytechnic University of the Philippines (PUP) import classes from PUP SIS (SIAS) into Google Calendar.
+          It also calculates your general weighted average (GWA) and estimates your Latin honors standing.
+        </p>
+        <p>PUPSync is independent of PUP. The university does not endorse or operate it.</p>
 
-    <h2>How Google User Data Is Handled (Google API Limited Use)</h2>
-    <p>
-      PUPSync’s use and transfer of information received from Google APIs to any other app will adhere to the
-      <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener"
-        >Google API Services User Data Policy</a>, including the Limited Use requirements:
-    </p>
-    <ul>
-      <li>Google user data is used strictly to provide and improve user-facing features (specifically creating, updating and removing the class schedule events PUPSync made in Google Calendar).</li>
-      <li>We do not transfer or disclose Google user data to any third party.</li>
-      <li>We do not use Google user data for serving advertisements (including personalized, re-targeted, or interest-based ads).</li>
-      <li>We do not use or transfer Google user data to train machine learning or artificial intelligence models.</li>
-    </ul>
+        <h2 id="data" tabindex="-1">What we access and why</h2>
+        <h3>SIAS pages</h3>
+        <p>
+          When the popup opens on SIAS, PUPSync uses access to <code>*.pup.edu.ph</code> to read the
+          current schedule, grades or home page. Turn off <strong>Open on SIAS pages</strong> to stop
+          automatic popup reads. You can still open PUPSync from the toolbar.
+        </p>
+        <p>
+          PUPSync uses subject codes, titles, meeting times, instructors and sections to display your timetable
+          and prepare class events. It calculates your GWA and estimated honors in your browser using grades
+          and units. Your grades are excluded from Calendar imports.
+        </p>
+        <h3>Student identity</h3>
+        <p>
+          When SIAS shows a single identifiable student banner, PUPSync reads your name for the greeting
+          and combines your campus and student number with a random value unique to this installation.
+          The resulting local identifier separates each student’s saved data. This process does not save
+          your name or raw student number.
+        </p>
+        <p>
+          PUPSync only saves or displays a grade summary when the grades page identifies the same student.
+          If it cannot verify who is signed in, it hides saved grades and keeps schedule edits temporary.
+        </p>
 
-    <h2>What We Do Not Do</h2>
-    <ul>
-      <li>We do not run backend servers or remote databases that collect or store your academic or personal data.</li>
-      <li>We do not sell, rent, monetize, or trade your personal or calendar data.</li>
-      <li>We do not track you across websites or collect analytics/telemetry data beyond standard Chrome Web Store platform statistics.</li>
-    </ul>
+        <h3>Google Calendar</h3>
+        <p>
+          An import or confirmed removal may prompt you to sign in and grant Google’s
+          <code>https://www.googleapis.com/auth/calendar.events</code> permission.
+          This allows PUPSync to read and edit events. It uses your primary calendar.
+        </p>
+        <p>
+          When you import, PUPSync sends Google the selected class details, including subject codes, titles,
+          meeting times, repeat dates, colors and descriptions. The default description includes class,
+          instructor and section details. Edit or clear the description template before importing to change
+          what goes to Google.
+        </p>
+        <p>
+          PUPSync tags events it creates with a private identifier and semester. After you grant access,
+          opening the popup on a recognized schedule can check tagged events for the current term.
+          This automatic check makes no changes and does not search untagged events.
+        </p>
+        <p>
+          Importing again can update tagged events. PUPSync lists proposed removals for dropped classes
+          and asks you to confirm. <strong>Remove PUPSync classes</strong> shows the semester and event
+          count for a whole-term removal. PUPSync rechecks the event IDs before either removal and leaves
+          untagged events alone.
+        </p>
 
-    <h2>Data Retention and Deletion</h2>
-    <p>
-      All data remains solely on your local device for as long as the extension is installed. You can delete all data and preferences
-      at any time by clearing your extension data in Chrome settings or uninstalling the PUPSync extension.
-    </p>
-    <p>
-      To revoke Google Calendar access, visit
-      <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account Permissions</a> and remove PUPSync.
-    </p>
+        <h3>Data saved in Chrome</h3>
+        <p>
+          PUPSync saves the random installation value, local identifiers, grade summaries, preferences,
+          sync history and Calendar event IDs in Chrome extension storage. Schedule preferences such as
+          labels, colors, meeting times, semester dates and the description template are specific to each
+          student and term. Older preferences without a verified student are ignored and may remain until
+          you clear the extension’s data.
+        </p>
 
-    <h2>Children's Privacy</h2>
-    <p>
-      PUPSync is designed for university students managing their higher education coursework. It is not directed to children under 13 years of age, and we do not knowingly collect information from children under 13.
-    </p>
+        <h3>Optional problem reports</h3>
+        <p>
+          <strong>Report a problem</strong> shows a technical summary for you to review before you copy it
+          or open an email draft. Only selected diagnostic fields are included. Names, student numbers,
+          grades, instructors, sections, page text and raw error messages are excluded. Support receives
+          the report only if you send it.
+        </p>
+        <p>This version does not open a survey when you uninstall PUPSync.</p>
 
-    <h2>Changes to This Privacy Policy</h2>
-    <p>
-      We may update this Privacy Policy from time to time. Any changes will be posted to this page with an updated "Last updated" date.
-    </p>
+        <h2 id="previous" tabindex="-1">Differences in version 0.3.0</h2>
+        <p>Check the version shown for PUPSync under Manage extensions in Chrome. If you use version 0.3.0, these differences apply to the practices described on this page.</p>
+        <ul>
+          <li>The extension can read the schedule when the page loads, even with the popup closed. A saved schedule, greeting name, grade summary and preferences can be shared by students using the same Chrome profile.</li>
+          <li>With Google access, PUPSync can read calendar events from two weeks before the semester through its end, including untagged events, to warn about possible duplicates. It does not change untagged events.</li>
+          <li>Importing again can automatically remove tagged events for classes missing from the semester’s schedule. Wait for the complete schedule to load before importing.</li>
+          <li>Chrome local storage can hold the sign-in token if session storage is unavailable.</li>
+          <li>Report a problem can copy a summary and open an email draft directly. The draft can include subject codes, times and error messages. Review it before sending.</li>
+        </ul>
 
-    <h2>Contact Us</h2>
-    <p>
-      If you have questions or concerns about this Privacy Policy or data security practices in PUPSync, please reach out via:
-    </p>
-    <ul>
-      <li>Email: <a href="mailto:support@niched.tech">support@niched.tech</a></li>
-      <li>GitHub: <a href="https://github.com/Troy-LL/Pupsync" rel="noopener">https://github.com/Troy-LL/Pupsync</a></li>
-    </ul>
+        <h2 id="safeguards" tabindex="-1">How we protect your data</h2>
+        <p>
+          PUPSync uses Chrome’s <code>chrome.identity</code> sign-in flow and requests only the
+          <code>calendar.events</code> Google permission. It sends an OAuth access token to Google over
+          HTTPS to authorize Calendar requests. It does not send that token to the developer or log it.
+        </p>
+        <p>
+          Version 0.4.0 caches the token only in <code>chrome.storage.session</code>, which Chrome clears on
+          restart. If session storage is unavailable, PUPSync uses the token for the request without saving
+          it. The background worker clears older local token entries when it starts.
+        </p>
+
+        <h2 id="google" tabindex="-1">Google API use</h2>
+        <p>
+          PUPSync’s use and transfer of information received from Google APIs to any other app will adhere to the
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>,
+          including the Limited Use requirements.
+        </p>
+        <ul>
+          <li>We use Google data only to provide and improve Calendar features, including previews and class imports, updates and removals.</li>
+          <li>We do not share Google user data with third parties.</li>
+          <li>We do not use Google user data for advertising, including personalized, retargeted or interest-based ads.</li>
+          <li>We do not use or transfer Google user data to train machine learning or artificial intelligence models.</li>
+        </ul>
+
+        <h2 id="limits" tabindex="-1">What we don’t do</h2>
+        <ul>
+          <li>We do not run a server or remote database that collects or stores your academic records or personal data.</li>
+          <li>We do not sell, rent, trade or monetize your personal or calendar data.</li>
+          <li>We do not track you across websites or collect analytics or telemetry beyond standard Chrome Web Store statistics.</li>
+        </ul>
+
+        <h2 id="retention" tabindex="-1">Retention and deletion</h2>
+        <p>
+          <strong>Calendar events.</strong> Uninstalling PUPSync or revoking access leaves imported events
+          in Google Calendar. To delete them, choose <strong>Remove PUPSync classes</strong> for the semester
+          before uninstalling or revoking access. You can also delete events directly in Google Calendar,
+          including any older events without a PUPSync tag.
+        </p>
+        <p>
+          <strong>Google access.</strong> To revoke access at any time, remove PUPSync from your
+          <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>.
+        </p>
+        <p>
+          <strong>Local data.</strong> Chrome keeps the extension’s local data until it is replaced or cleared.
+          <a href="https://developer.chrome.com/docs/extensions/reference/api/storage" rel="noopener">Chrome clears this storage</a>
+          when you uninstall PUPSync.
+        </p>
+        <p>
+          <strong>Exported images.</strong> Timetable and GWA images download to your device. A GWA image’s
+          filename can include your first name. Review these files before sharing and delete them separately
+          if you no longer need them.
+        </p>
+
+        <h2 id="children" tabindex="-1">Children’s privacy</h2>
+        <p>
+          PUPSync is designed for university students. It is not directed to children under 13,
+          and we do not knowingly collect information from children under 13.
+        </p>
+
+        <h2 id="changes" tabindex="-1">Policy changes</h2>
+        <p>We will post any changes to this policy here and update the date at the top of the page.</p>
+
+        <h2 id="contact" tabindex="-1">Contact us</h2>
+        <p>
+          For privacy, security or support questions, email the developer at
+          <a href="mailto:support@niched.tech">support@niched.tech</a>.
+          You can also review <a href="https://github.com/Troy-LL/Pupsync" rel="noopener">PUPSync’s code on GitHub</a>.
+        </p>
+
+        <a class="policy-top" href="#top">Back to top</a>
+      </article>
+    </div>
   </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>
+        <a class="brand" href="/">
+          <img src="icon.png" width="32" height="32" alt="" />
+          <span translate="no">PUPSync</span>
+        </a>
+        <p class="disclaimer">Independent student project. Not affiliated with PUP.</p>
+      </div>
+      <nav aria-label="Footer">
+        <a href="mailto:support@niched.tech">Support</a>
+        <a href="https://github.com/Troy-LL/Pupsync">GitHub</a>
+        <a href="/privacy-policy.html" aria-current="page">Privacy policy</a>
+      </nav>
+    </div>
+  </footer>
 </body>
 </html>
