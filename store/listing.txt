@@ -1,48 +1,42 @@
 PUPSync: Chrome Web Store listing
 =================================
-Paste each block into the Developer Dashboard by hand. Nothing here is uploaded automatically.
+Draft for the existing PUPSync item. Verify the release build before submission.
+Only the text under DESCRIPTION through the affiliation disclaimer belongs in the long description.
 
 NAME (max 75)
 PUPSync
 
-SUMMARY (max 132 characters; the store takes this from the manifest description, which matches)
-Import your PUPSIS (PUP SIS) class schedule into Google Calendar in a few clicks. See your GWA and Latin honors standing too.
+SUMMARY (manifest, max 132 characters)
+Import your PUP SIS schedule into Google Calendar. Pick class colors, preview events and check your GWA and estimated Latin honors.
 
 DESCRIPTION
-Get your PUPSIS class schedule into Google Calendar without typing every class by hand.
+Import your PUP SIS class schedule into Google Calendar without typing in every lecture and lab. PUPSync turns your SIAS timetable into weekly events for the semester.
 
-Open your schedule on PUP SIS, open PUPSync, check the preview, then import. Classes repeat every week, no-class days are skipped, and you pick the colors.
+How to import your classes
+1. Open the Schedule page in SIAS and select PUPSync in your Chrome toolbar.
+2. Check your week in the grid. Switch to List to choose which subjects to include. Click a class to change its color, label or meeting time.
+3. Check the semester dates and select Preview to review the events. Choose Import to Calendar and sign in with Google if prompted.
 
-There's no PUPSync server. Your schedule goes from your browser straight to your own Google Calendar, through access Google reviewed and approved.
+PUPSync skips the no-class dates listed in its academic calendar. If your timetable changes, reopen your SIAS schedule and import again. PUPSync asks you to confirm before removing events for dropped classes.
 
-Your PUPSIS schedule, in Google Calendar
-• Open the Schedule page on SIAS and PUPSync reads your classes
-• See your week as a grid or a list before anything is added
-• Pick a color for each subject, rename classes, and edit the event description
-• Holidays, breaks and exam days for the term are skipped for you
-• Changed sections or dropped a class? Import again. PUPSync updates your classes and removes dropped ones instead of making duplicates
-• Remove PUPSync classes takes this sem's classes off your calendar. Events you made yourself are never touched
-• Export your week as an image to share with your block
+Share your week
+Choose Export image to save your weekly grid and a list of class meetings in one PNG for your block chat. Your classmates can see your schedule without access to your calendar.
 
-New sem? Open your new schedule and PUPSync offers to import it. Last sem's classes stay as they are.
-
-GWA and honors, as a bonus
-• Open the Grades page on SIAS to see your overall GWA (NSTP not included)
-• See your estimated Latin honors and President's or Dean's Lister standing. It's indicative only; your registrar has the final say
+Check your GWA
+Open PUPSync on the SIAS Grades page to see your general weighted average (GWA) and how each subject counts. PUPSync excludes NSTP and non-numeric grades. Latin honors standing is an estimate. Your registrar makes the final decision.
 
 Your data
-• PUPSync only reads SIAS pages you open, on *.pup.edu.ph
-• It only writes the class events you choose to import, to your own Google Calendar
-• Your settings stay in your browser. The Google sign-in token is kept only until you close the browser
-• The code is public on GitHub: https://github.com/Troy-LL/Pupsync
-• Privacy policy: https://pupsync.niched.tech/privacy-policy.html
+PUPSync calculates your GWA in your browser and keeps saved grades and preferences separate by student. PUPSync has no server that stores your grades or schedule.
 
-Questions or something broke? Use Report a problem in the popup, or email support@niched.tech.
+After you grant Google access, opening your schedule in PUPSync can check events tagged by PUPSync without changing them. When you import, selected class details go directly to your primary Google Calendar. Edit or clear the event description before importing if you want to leave out your instructor or section.
 
-Made by a PUP student. Not affiliated with the Polytechnic University of the Philippines.
+For help, email support@niched.tech.
+Privacy policy: https://pupsync.niched.tech/privacy-policy.html
+
+PUPSync is an independent student project. It is not affiliated with the Polytechnic University of the Philippines.
 
 CATEGORY
-Education (current). Trying Workflow & Planning is a store-side test for Troy to decide.
+Education
 
 LANGUAGE
 English
@@ -51,36 +45,30 @@ HOMEPAGE URL
 https://pupsync.niched.tech
 
 SUPPORT URL
-Use the student support Google Form once it exists (also paste it into SUPPORT_FORM_URL in pupsync/shared/constants.js). Until then: mailto:support@niched.tech
+https://github.com/Troy-LL/Pupsync/issues
 
 PRIVACY POLICY URL
 https://pupsync.niched.tech/privacy-policy.html
 
 SINGLE PURPOSE
-Import a PUP student's class schedule from the SIAS schedule page into their Google Calendar, with a GWA view from the SIAS grades page.
+Help PUP students sync SIAS class schedules to Google Calendar and view GWA / honors standing from SIAS grades.
 
 PERMISSION JUSTIFICATIONS
-• identity: Sign in with Google when you import, so PUPSync can add your classes to your Google Calendar.
-• storage: Save your colors, class names, description template, semester dates, greeting name and the IDs of the class events PUPSync made, on your device. The sign-in token is kept in session storage and cleared when the browser closes.
-• scripting and activeTab: Read the schedule, grades or home page on the SIAS tab you have open when you use the popup.
-• Host *.pup.edu.ph: Read SIAS pages (schedule, grades, home) and know when a SIAS tab is open so the popup can open once.
-• Host www.googleapis.com: Call the Google Calendar API.
-• OAuth scope calendar.events: Adds your classes to your primary Google Calendar and updates or removes only the events PUPSync made (marked with a private PUPSync tag), for example when you import again, drop a class, or click Remove PUPSync classes.
-• tabs: no longer requested. Removed in this version.
+• identity: Use Chrome’s Google sign-in flow to authorize access to the student’s primary Google Calendar. After prior consent, PUPSync can check its tagged events without prompting. Importing or removing classes may prompt the student to sign in.
+• storage: Store a random installation value, local student identifiers, grade summaries, class preferences, semester settings, sync history and Calendar event IDs on the device. The identity check does not save the raw student number or greeting name. Google access tokens are cached only in session storage. If unavailable, the token is used without saving it.
+• scripting: Run local extension scripts on the open SIAS tab to read the schedule, grades and student banner. The extension uses the displayed name for a greeting and derives a local identifier from campus and student number to keep student records separate.
+• activeTab: Access the current SIAS tab when the popup opens to display the relevant schedule, grades or home view. Recheck the current schedule before importing to avoid applying changes from a stale page.
+• Host permission: Access *.pup.edu.ph to recognize SIAS pages, support optional automatic popup opening and read the displayed academic data. Use www.googleapis.com to check tagged Calendar events after consent, import selected meetings, update PUPSync events and remove confirmed events. The automatic check makes no Calendar changes.
 
 DATA USAGE DISCLOSURE (store form)
-Collected and handled on the device only: personally identifiable info (name shown on SIAS, for the greeting), website content (schedule and grades), authentication info (Google token, session only). Not sold, not used for anything unrelated to the single purpose, not used for credit or lending.
+PUPSync processes name, campus and student number from the SIAS banner, schedule and grade page content, tagged Calendar events and Google authentication information. A random installation value helps derive a local identifier. The raw student number is not stored. Grade summaries and preferences stay in extension storage. Imported event details go to Google Calendar. Data is not sold or used for advertising or credit decisions.
 
-SCREENSHOTS (1280x800, same fake student Juan Dela Cruz in all five)
-Files in store/screenshots/.
-1. Your PUPSIS schedule, now in Google Calendar        (HOLD: needs the real Google Calendar capture)
-2. Check and color every class before you import        02-check-and-color.png
-3. Holidays and exam days skipped for you              (HOLD: needs the real Google Calendar capture)
-4. Schedule changed? Import again, no duplicates       (HOLD: needs the real Google Calendar capture)
-5. See your GWA and where you stand for honors         05-gwa.png
+SCREENSHOTS
+Upload the five PNGs from store/screenshots/ in numeric order. Review store/gallery-preview.png and follow store/screenshots/README.md to regenerate.
 
-SMALL PROMO TILE (440x280)
-store/promo/promo-tile-440x280.png
+PROMOTIONAL ART
+Small tile: store/promo/promo-tile-440x280.png
+Marquee: store/promo/marquee-1400x560.png
 
 STORE ICON
-pupsync/icons/icon128.png
+pupsync/icons/icon128.png in the packaged extension (Calendar Plus, folded corner).

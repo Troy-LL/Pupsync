@@ -2,6 +2,17 @@
 
 Versions match `pupsync/manifest.json` and the Chrome Web Store. Tag each store upload as `vX.Y.Z` and attach the zip from `npm run package` to a GitHub release.
 
+## 0.4.0 (unreleased)
+
+- Import checks the current SIAS page again, pauses on unclear terms or meetings, and asks before removing dropped classes. Both removal flows recheck the exact events against Google Calendar. Weekly classes now end on the selected Manila date.
+- Preview and Import use the current edits, including a cleared description. Interrupted requests and storage failures report what finished. Retries check Calendar first.
+- Grade snapshots and schedule edits are separated by verified student, with schedule edits also scoped to the term. Older unscoped preferences are ignored. Review the settings before the first import after updating.
+- Problem reports show a safe technical summary before sharing. Automatic checks read tagged events only. They no longer look for untagged classes from 0.2.2 and earlier, so check Calendar for those before importing.
+- The popup supports keyboard navigation through colors, meeting edits and confirmations, with clearer status announcements, larger instructions and better handling of long names. Image exports include a full agenda for crowded weeks.
+- GWA calculations ignore duplicated grade tables and use unrounded points for year totals. Honors estimates explain the registrar's role.
+- Added the folded calendar icon across the extension and website, including a 32px toolbar asset.
+- Refreshed the store overview, screenshots and website walkthrough with a sample schedule and grades.
+
 ## 0.3.0 (2026-10-23)
 
 ### Fixed

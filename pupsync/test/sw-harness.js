@@ -43,7 +43,7 @@ function loadServiceWorker({ calendar, local = {}, session = {} }) {
   const sent = [];
   const authFlows = [];
   let tokenSeq = 0;
-  const storage = { local: fakeArea(local), session: fakeArea(session) };
+  const storage = { local: fakeArea(local), session: session === null ? undefined : fakeArea(session) };
 
   const noopEvent = { addListener() {} };
   const chrome = {
@@ -92,6 +92,8 @@ function loadServiceWorker({ calendar, local = {}, session = {} }) {
   const ctx = {
     console: { log() {}, debug() {}, warn() {}, error: console.error },
     URL,
+    TextEncoder,
+    crypto: require('node:crypto').webcrypto,
     URLSearchParams,
     setTimeout: (fn) => setTimeout(fn, 0),
     clearTimeout,

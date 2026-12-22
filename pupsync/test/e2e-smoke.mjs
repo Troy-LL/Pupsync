@@ -241,7 +241,8 @@ async function main() {
     });
     ok(strip.undoHidden && strip.h === 36, `Preview alone: 36px strip (${strip.h}px)`);
     ok(
-      strip.spans.length === 3 && strip.spans.every((x) => x.startsWith('nowrap:')),
+      strip.spans.every((x) => x.startsWith('nowrap:')) &&
+        strip.spans.filter((x) => /[AP]M–.*[AP]M/.test(x)).length === 2,
       `class time ranges do not break inside (${strip.spans.join(' | ')})`
     );
 
@@ -677,7 +678,7 @@ async function main() {
       heldView.title === 'Nothing changed' &&
         heldView.bodyClass &&
         heldView.text.trim() ===
-          "3 classes in your calendar aren't on this page, so they were kept. Reload your SIAS schedule and import again. Dropped them? Undo, then import.",
+          "3 classes in your calendar aren't on this page, so they were kept. Reload your SIAS schedule. If you dropped a class, review its events in Google Calendar.",
       `held import: Nothing changed title, then the held note as the body (${heldView.title} | ${heldView.text})`
     );
     ok(first.title === '' && !first.bodyClass, `normal import: one line, no held title (${first.title})`);
@@ -708,6 +709,83 @@ async function main() {
       `remove done: check mark, left-aligned (${undone.text})`
     );
     await undoCtx.close();
+
+    // Reconcile the popup's visible inputs and its source against the same saved Calendar.
+    const sync = await browser.newPage();
+    sync.setDefaultTimeout(10000);
+    await sync.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    await sync.waitForSelector('#btn-import');
+    for (const width of [320, 600]) {
+      const legible = await sync.evaluate((width) => {
+        document.querySelector('.popup-frame').style.width = width + 'px';
+        return [['.landing-hint', 12], ['.desc-hint', 12], ['.gwa-note', 13]].every(([selector, min]) => {
+          const style = getComputedStyle(document.querySelector(selector));
+          const size = parseFloat(style.fontSize);
+          return size >= min && parseFloat(style.lineHeight) >= 1.4 * size - 0.01;
+        });
+      }, width);
+      ok(legible, `instructional copy at ${width}px meets size and line-height minimums`);
+    }
+    const secondSlot = 'g.schedule-block[data-code="COMP 009"][data-meeting-index="1"]';
+    await sync.focus(secondSlot);
+    await sync.keyboard.press('Enter');
+    await sync.waitForSelector('#chip-edit-day:focus');
+    ok(await sync.locator('#chip-edit-color-slot .swatch[tabindex="0"]').count() === 1,
+      'the grid palette has one Tab stop');
+    for (const [label, expected] of [['Banana', '#000000'], ['Grape', '#ffffff']]) {
+      await sync.click(`#chip-edit-color-slot [aria-label="${label}"]`);
+      await sync.waitForFunction(({ secondSlot, expected }) =>
+        document.querySelector(secondSlot + ' text')?.getAttribute('fill') === expected,
+        { secondSlot, expected });
+      ok(await sync.isVisible('#chip-edit-popover'), `${label} updates label contrast with the editor still open`);
+    }
+    await sync.selectOption('#chip-edit-day', 'Sunday');
+    await sync.fill('#chip-edit-input', 'New Lab');
+    await sync.press('#chip-edit-save', 'Enter');
+    await sync.waitForSelector(secondSlot + ':focus');
+    ok((await sync.getAttribute(secondSlot, 'aria-label')).includes('Sunday'),
+      'Save returns focus to the edited second meeting with its new day');
+    await sync.click('#sem-more summary');
+    await sync.evaluate(() => {
+      const box = document.querySelector('#desc-template');
+      box.value = '';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#btn-import').click();
+    });
+    await sync.waitForSelector('#state-d:not([hidden])');
+    const calendarSize = () => sync.evaluate(() => window.__PUPSYNC_DEV_CALENDAR__.events.size);
+    ok(await calendarSize() === 12 && await sync.evaluate(() =>
+      [...window.__PUPSYNC_DEV_CALENDAR__.events.values()].every((e) => e.description === '')
+    ), 'immediate import honors explicitly cleared descriptions on every series');
+    await sync.click('#btn-again');
+    if (!(await sync.isVisible('#preview-panel'))) await sync.click('#btn-preview');
+    await sync.waitForFunction(() => /12 unchanged/i.test(document.getElementById('preview-header').innerText));
+    ok((await sync.locator('.preview-status-pill').allTextContents()).filter((v) => v === 'Unchanged').length === 12,
+      'Preview reconciles all unchanged meetings after import');
+    const remaining = await sync.evaluate(() => {
+      window.PUPSYNC_MOCK_SUBJECTS = window.PUPSYNC_MOCK_SUBJECTS.filter((s) => s.subjectCode !== 'STAT 023');
+      return window.PUPSYNC_MOCK_SUBJECTS.map((s) => s.subjectCode);
+    });
+    await sync.click('#btn-import');
+    await sync.waitForSelector('#import-error:not([hidden])');
+    ok(/schedule changed/i.test(await sync.innerText('#import-error')) && await calendarSize() === 12,
+      'changed SIAS snapshot stops import without dropping a series');
+    await sync.addInitScript(keepOnly, remaining);
+    await sync.reload({ waitUntil: 'networkidle' });
+    await sync.click('#btn-import');
+    await sync.waitForSelector('#undo-confirm:not([hidden])');
+    ok(await calendarSize() === 12 && await sync.locator('#removal-targets li').count() === 1 &&
+      (await sync.innerText('#removal-targets')).includes('STAT 023') &&
+      await sync.evaluate(() => document.activeElement.id === 'btn-undo-no'),
+      'one missing course requires review with Cancel focused before writes');
+    await sync.keyboard.press('Escape');
+    ok(await calendarSize() === 12 && await sync.evaluate(() => document.activeElement.id === 'btn-import'),
+      'Escape preserves the series and returns to Import');
+    await sync.click('#btn-import');
+    await sync.click('#btn-undo-yes');
+    await sync.waitForSelector('#state-d:not([hidden])');
+    ok(await calendarSize() === 11, 'confirmation removes only the reviewed series');
+    await sync.close();
 
     await browser.close();
     browserRan = true;

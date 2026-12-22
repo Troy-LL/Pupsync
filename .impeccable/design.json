@@ -1,17 +1,357 @@
 {
   "schemaVersion": 2,
+  "generatedAt": "2026-12-22T04:51:40.114Z",
+  "title": "Design System: PUPSync",
   "extensions": {
-    "motion": {
-      "duration-quick": "150ms",
-      "duration-fast": "250ms",
-      "ease-out": "cubic-bezier(0.23, 1, 0.32, 1)",
-      "ease-smooth-out": "cubic-bezier(0.22, 1, 0.36, 1)",
-      "press-scale": "0.97"
+    "colorMeta": {
+      "maroon": {
+        "role": "primary",
+        "displayName": "Maroon",
+        "canonical": "#7a0019",
+        "tonalRamp": [
+          "#4d0010",
+          "#750018",
+          "#a30021",
+          "#d1002b",
+          "#ff0f40",
+          "#ff5c7d",
+          "#f0bcc7",
+          "#faeaed"
+        ]
+      },
+      "maroon-dark": {
+        "role": "primary",
+        "displayName": "Maroon dark",
+        "canonical": "#5c0013",
+        "tonalRamp": [
+          "#4d0010",
+          "#750018",
+          "#a30022",
+          "#d1002b",
+          "#ff0f41",
+          "#ff5c7e",
+          "#f0bcc7",
+          "#faeaed"
+        ]
+      },
+      "maroon-light": {
+        "role": "primary",
+        "displayName": "Maroon light",
+        "canonical": "#9a1a32",
+        "tonalRamp": [
+          "#410b15",
+          "#641121",
+          "#8c182d",
+          "#b31e3a",
+          "#dc3252",
+          "#e77389",
+          "#e9c4cb",
+          "#f8ecef"
+        ]
+      },
+      "maroon-bg": {
+        "role": "primary",
+        "displayName": "Maroon bg",
+        "canonical": "#f7f2f3",
+        "tonalRamp": [
+          "#2f1d21",
+          "#492d32",
+          "#653e46",
+          "#81505a",
+          "#a46b76",
+          "#c19aa2",
+          "#dcd0d2",
+          "#f4f0f1"
+        ]
+      },
+      "maroon-border": {
+        "role": "primary",
+        "displayName": "Maroon border",
+        "canonical": "#e0cfd3",
+        "tonalRamp": [
+          "#2e1e22",
+          "#472e34",
+          "#634048",
+          "#7f525d",
+          "#a16d79",
+          "#bf9ca4",
+          "#dcd1d3",
+          "#f4f0f1"
+        ]
+      },
+      "maroon-muted": {
+        "role": "primary",
+        "displayName": "Maroon muted",
+        "canonical": "#6e3a45",
+        "tonalRamp": [
+          "#321a1f",
+          "#4d2830",
+          "#6b3843",
+          "#894856",
+          "#ac6272",
+          "#c7949f",
+          "#deced2",
+          "#f5f0f1"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "#1c1214",
+        "tonalRamp": [
+          "#2f1e21",
+          "#472e33",
+          "#634047",
+          "#7f525b",
+          "#a16d78",
+          "#bf9ca3",
+          "#dcd1d3",
+          "#f4f0f1"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Text muted",
+        "canonical": "#5a454a",
+        "tonalRamp": [
+          "#2b2124",
+          "#423337",
+          "#5c474c",
+          "#765b61",
+          "#97777f",
+          "#b8a3a8",
+          "#dad3d4",
+          "#f3f1f2"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#3b3b3b",
+          "#525252",
+          "#696969",
+          "#878787",
+          "#adadad",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "surface-soft": {
+        "role": "neutral",
+        "displayName": "Surface soft",
+        "canonical": "#faf8f8",
+        "tonalRamp": [
+          "#2d2020",
+          "#443131",
+          "#5f4444",
+          "#7a5757",
+          "#9b7373",
+          "#bba0a0",
+          "#dbd2d2",
+          "#f4f1f1"
+        ]
+      },
+      "band": {
+        "role": "neutral",
+        "displayName": "Band",
+        "canonical": "#f3ecee",
+        "tonalRamp": [
+          "#2f1e23",
+          "#482d35",
+          "#643f4a",
+          "#80515e",
+          "#a26c7c",
+          "#c09ba6",
+          "#dcd0d4",
+          "#f4f0f1"
+        ]
+      },
+      "ok-bg": {
+        "role": "success",
+        "displayName": "Ok bg",
+        "canonical": "#e8f5ec",
+        "tonalRamp": [
+          "#173520",
+          "#245232",
+          "#317245",
+          "#3f9259",
+          "#58b675",
+          "#8dcea1",
+          "#cce0d2",
+          "#eff5f1"
+        ]
+      },
+      "ok-fg": {
+        "role": "success",
+        "displayName": "Ok fg",
+        "canonical": "#0a6b38",
+        "tonalRamp": [
+          "#074625",
+          "#0a6b38",
+          "#0e954e",
+          "#12bf64",
+          "#24eb82",
+          "#6af1aa",
+          "#c1ecd5",
+          "#ebf9f2"
+        ]
+      },
+      "gold": {
+        "role": "secondary",
+        "displayName": "Gold",
+        "canonical": "#ffbf47",
+        "tonalRamp": [
+          "#4d3200",
+          "#754d00",
+          "#a36a00",
+          "#d18800",
+          "#ffac0f",
+          "#ffc65c",
+          "#f0debc",
+          "#faf5ea"
+        ]
+      },
+      "binding": {
+        "role": "secondary",
+        "displayName": "Binding",
+        "canonical": "#500012",
+        "tonalRamp": [
+          "#4d0011",
+          "#75001a",
+          "#a30025",
+          "#d1002f",
+          "#ff0f45",
+          "#ff5c81",
+          "#f0bcc8",
+          "#faeaee"
+        ]
+      }
     },
-    "shadows": {
-      "soft": "0 1px 2px rgba(28, 18, 20, 0.06), 0 8px 24px rgba(28, 18, 20, 0.08)",
-      "lift": "0 2px 4px rgba(28, 18, 20, 0.08), 0 16px 40px rgba(122, 0, 25, 0.12)"
+    "typographyMeta": {
+      "display": {
+        "displayName": "Bricolage Grotesque",
+        "purpose": "Site headings and wordmark"
+      },
+      "body": {
+        "displayName": "DM Sans",
+        "purpose": "Site reading text"
+      },
+      "operate-ui": {
+        "displayName": "System UI",
+        "purpose": "Extension controls and data"
+      }
     },
-    "northStar": "Maroon Upsked clarity; marketing may use quiz-spread scrapbook topology without a second palette."
+    "shadows": [
+      {
+        "name": "shadow-soft",
+        "value": "0 1px 2px rgba(28, 18, 20, 0.06), 0 4px 12px rgba(28, 18, 20, 0.05)",
+        "purpose": "Popup controls"
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-stagger",
+        "value": "40ms"
+      },
+      {
+        "name": "duration-micro",
+        "value": "80ms"
+      },
+      {
+        "name": "duration-quick",
+        "value": "150ms"
+      },
+      {
+        "name": "duration-fast",
+        "value": "250ms"
+      },
+      {
+        "name": "ease-smooth-out",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)"
+      },
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)"
+      },
+      {
+        "name": "ease-linear",
+        "value": "linear"
+      },
+      {
+        "name": "scale-medium",
+        "value": "0.97"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "900px"
+      },
+      {
+        "name": "phone",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Import button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action in the schedule view.",
+      "html": "<button class=\"ds-button-primary\">Import to Calendar</button>",
+      "css": ".ds-button-primary{background:#7a0019;color:white;border:0;cursor:pointer;width:100%;font:650 13px -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;border-radius:10px;padding:10px 12px} .ds-button-primary:hover{background:#9a1a32} .ds-button-primary:focus-visible{outline:2px solid #7a0019;outline-offset:2px} .ds-button-primary:active{transform:scale(.97)}"
+    },
+    {
+      "name": "Preview",
+      "kind": "button",
+      "refersTo": "button-preview",
+      "description": "Review events before importing.",
+      "html": "<button class=\"ds-button-preview\">Preview</button>",
+      "css": ".ds-button-preview{background:transparent;border:0;color:#7a0019;cursor:pointer;min-height:44px;padding:0 10px;border-radius:8px;font:650 12px -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif} .ds-button-preview:hover{background:#f7f2f3;text-decoration:underline} .ds-button-preview:focus-visible{outline:2px solid #7a0019;outline-offset:2px} .ds-button-preview:active{transform:scale(.97)}"
+    },
+    {
+      "name": "Export",
+      "kind": "button",
+      "refersTo": "button-export",
+      "description": "Save the weekly grid as a PNG.",
+      "html": "<button class=\"ds-button-export\">Export image</button>",
+      "css": ".ds-button-export{background:transparent;border:0;color:#7a0019;cursor:pointer;padding:3px 8px;border-radius:10px;font:650 11px -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif} .ds-button-export:hover{background:#f7f2f3} .ds-button-export:focus-visible{outline:2px solid #7a0019;outline-offset:2px} .ds-button-export:active{transform:scale(.97)}"
+    },
+    {
+      "name": "Class label",
+      "kind": "input",
+      "refersTo": "input-label",
+      "description": "Editable grid label.",
+      "html": "<input class=\"ds-input-label\" aria-label=\"Class label\" value=\"COMP 013\">",
+      "css": ".ds-input-label{background:#fff;color:#1c1214;border:1px solid #e0cfd3;border-radius:6px;max-width:9.5rem;font:600 11px -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;padding:4px 7px} .ds-input-label:hover{cursor:text} .ds-input-label:focus-visible{border-color:#7a0019;box-shadow:0 0 0 2.5px rgba(122,0,25,.12);outline:none} .ds-input-label:active{cursor:text}"
+    },
+    {
+      "name": "Store link",
+      "kind": "button",
+      "refersTo": "button-store",
+      "description": "Primary homepage action.",
+      "html": "<button class=\"ds-button-store\">Add to Chrome</button>",
+      "css": ".ds-button-store{background:#7a0019;color:white;border:0;cursor:pointer;border-radius:999px;min-height:48px;padding:0 1.5rem;font:600 17px \"DM Sans\",system-ui,sans-serif;transition:background .15s ease} .ds-button-store:hover{background:#5c0013} .ds-button-store:focus-visible{outline:2px solid #7a0019;outline-offset:2px} .ds-button-store:active{background:#5c0013}"
+    }
+  ],
+  "narrative": {
+    "northStar": "PUPSync",
+    "overview": "PUPSync uses a restrained maroon identity and a clear weekly timetable. A student should be able to scan classes and spot the next action within the popup. The site leads with the real week grid and shows how an import works.\n\nThe approved B2 Calendar Plus icon has a white plus, two gold binding tabs and a folded gold corner. Keep that silhouette at toolbar size. Use the outlined version against a maroon background.",
+    "keyCharacteristics": [],
+    "rules": [],
+    "dos": [
+      "Do keep the folded corner and gold tabs visible at 16px.",
+      "Do label sample data and use real interface captures.",
+      "Do show selected classes with a check and preserve keyboard focus."
+    ],
+    "donts": [
+      "Don't imply official PUP endorsement or use a university seal.",
+      "Don't redraw Google Calendar, tilt product captures or add device frames.",
+      "Don't use color alone to communicate skipped or excluded classes."
+    ]
   }
 }

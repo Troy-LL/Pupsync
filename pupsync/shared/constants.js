@@ -116,6 +116,7 @@ if (!PUPSYNC) {
    * On the 1.00–5.00 scale, worse means a higher number.
    */
   HONOR_MIN_GRADE: 2.5,
+  HONOR_ESTIMATE_NOTE: 'This is an estimate.',
   /**
    * Semester / year resident scholarship bands (indicative).
    * PL = President's Lister (GWA ≤ 1.50), DL = Dean's Lister (GWA ≤ 1.75).

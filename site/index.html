@@ -3,20 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PUPSync: your PUPSIS schedule in Google Calendar</title>
-  <meta name="description" content="PUPSync is a free Chrome extension for PUP students. It reads your PUPSIS (PUP SIS) schedule and adds every class to Google Calendar." />
-  <meta name="theme-color" content="#7a0019" />
+  <title>PUPSync: Your PUP SIS schedule in Google Calendar</title>
+  <meta name="description" content="Preview your PUP SIS schedule, choose classes to import into Google Calendar, and check your GWA with PUPSync, a free Chrome extension." />
+  <meta name="theme-color" content="#faf8f8" />
   <link rel="canonical" href="https://pupsync.niched.tech/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://pupsync.niched.tech/" />
-  <meta property="og:title" content="PUPSync: your PUPSIS schedule in Google Calendar" />
-  <meta property="og:description" content="A free Chrome extension for PUP students. It reads your SIAS schedule and adds every class to Google Calendar." />
-  <meta property="og:image" content="https://pupsync.niched.tech/assets/product/export-week.png" />
+  <meta property="og:title" content="PUPSync: Your PUP SIS schedule in Google Calendar" />
+  <meta property="og:description" content="Preview your PUP SIS schedule, choose classes to import into Google Calendar, and check your GWA with PUPSync, a free Chrome extension." />
+  <meta property="og:image" content="https://pupsync.niched.tech/assets/share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="PUPSync showing a sample PUP SIS schedule ready for Google Calendar" />
   <meta property="og:site_name" content="PUPSync" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="PUPSync: your PUPSIS schedule in Google Calendar" />
-  <meta name="twitter:description" content="A free Chrome extension for PUP students. It reads your SIAS schedule and adds every class to Google Calendar." />
-  <meta name="twitter:image" content="https://pupsync.niched.tech/assets/product/export-week.png" />
+  <meta name="twitter:title" content="PUPSync: Your PUP SIS schedule in Google Calendar" />
+  <meta name="twitter:description" content="Preview your PUP SIS schedule, choose classes to import into Google Calendar, and check your GWA with PUPSync, a free Chrome extension." />
+  <meta name="twitter:image" content="https://pupsync.niched.tech/assets/share.png" />
   <link rel="icon" href="icon.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -29,21 +32,21 @@
     "name": "PUPSync",
     "applicationCategory": "BrowserApplication",
     "operatingSystem": "Chrome",
-    "description": "PUPSync is a free Chrome extension that imports a PUP student's PUPSIS (SIAS) class schedule into Google Calendar and shows GWA and Latin honors standing.",
+    "description": "PUPSync is a free Chrome extension that imports a PUP student's PUP SIS (SIAS) class schedule into Google Calendar and shows GWA and estimated Latin honors standing.",
     "url": "https://pupsync.niched.tech/",
     "privacyPolicy": "https://pupsync.niched.tech/privacy-policy.html",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "PHP" }
   }
   </script>
 </head>
-<body>
+<body id="top">
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="topbar">
     <div class="wrap topbar-inner">
       <a class="brand" href="#top">
-        <img src="icon.png" width="28" height="28" alt="" />
-        <span>PUPSync</span>
+        <img src="icon.png" width="32" height="32" alt="" />
+        <span translate="no">PUPSync</span>
       </a>
       <nav class="nav" aria-label="Primary">
         <a href="#how">How it works</a>
@@ -55,194 +58,167 @@
   </header>
 
   <main id="main">
-    <!-- 1. Hero. The app name PUPSync stays in the brand bar and the first words of the subline (Google OAuth brand check). -->
-    <section class="hero ground-page" id="top">
+    <section class="hero" aria-labelledby="intro-title">
       <div class="wrap hero-grid">
-        <div class="hero-copy">
-          <h1>Your PUPSIS schedule, in Google Calendar.</h1>
-          <p class="lede">PUPSync puts every SIAS class in your Google Calendar. Free for PUP students.</p>
-          <div class="hero-actions">
+        <div class="hero-copy" id="purpose">
+          <h1 id="intro-title">Your PUP SIS schedule in <span>Google Calendar</span></h1>
+          <p class="lede">PUPSync turns your SIAS schedule into weekly events. Choose your classes, pick colors and preview your week before you import.</p>
+          <div class="hero-actions" id="install">
             <a class="btn" data-store href="https://chromewebstore.google.com/detail/pupsync/lajkaclhliicgdfdlnfioaodjnkjmedp" target="_blank" rel="noopener">Add to Chrome</a>
-            <a class="text-link" href="#how">How it works</a>
+            <a class="text-link" href="#how">How it works<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 2v15m-6-6 6 6 6-6"/></svg></a>
           </div>
-          <p class="disclaimer">Unofficial student project. Not affiliated with PUP.</p>
+          <p class="disclaimer">Free for students. Unaffiliated with PUP. <a href="/privacy-policy.html">Privacy policy</a></p>
         </div>
-        <figure class="hero-media shot">
+        <figure class="shot hero-media">
           <picture>
-            <source media="(max-width: 640px)" srcset="assets/product/popup-grid-only.png" width="1136" height="602" />
-            <img src="assets/product/popup-week-grid.png" width="1136" height="1230"
-              alt="The PUPSync popup showing Juan Dela Cruz's week: eight PUP classes as colored blocks from Monday to Saturday"
-              loading="eager" decoding="async" />
+            <source media="(max-width: 900px)" srcset="assets/product/popup-grid-only.png" width="1136" height="602" />
+            <img src="assets/product/popup-week-grid.png" width="1136" height="1238"
+              alt="Eight sample subjects arranged by day and time from Monday through Saturday"
+              fetchpriority="high" decoding="async" />
           </picture>
+          <figcaption>Sample schedule · v0.4.0 <a href="assets/product/popup-week-grid.png">View full size</a></figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- 2. Before and after -->
-    <section class="band ground-surface" id="before-after" aria-labelledby="ba-title">
-      <div class="wrap">
-        <h2 id="ba-title">From the SIAS table to your calendar</h2>
-        <p class="band-lede">The same week for Juan Dela Cruz, BSIT 2-9N: what SIAS shows you, and what lands in Google Calendar.</p>
-        <div class="ba-grid ba-single">
-          <figure class="shot">
-            <picture>
-              <source media="(max-width: 640px)" srcset="assets/product/sias-table-phone.png" width="586" height="894" />
-              <img src="assets/product/sias-table.png" width="1768" height="1260" alt="A SIAS schedule table listing eight subjects with codes, days, times and sections" loading="lazy" />
-            </picture>
-          </figure>
-          <!--
-            HOLD: the Google Calendar side is hidden until store shot 1 exists.
-            Then add a second figure here with the real capture of the same fake
-            week (Sep 7 to 13, 2026), drop the ba-single class, and put the
-            caption pair back ("Your SIAS schedule page" / "The same week in
-            Google Calendar"). See pupsync/dev/capture/README.md. Do not redraw
-            Google's UI.
-          -->
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. How it works -->
-    <section class="band ground-band" id="how" aria-labelledby="how-title">
+    <section class="band ground-surface" id="how" aria-labelledby="how-title">
       <div class="wrap">
         <h2 id="how-title">How it works</h2>
         <ol class="steps">
           <li>
-            <figure class="shot"><picture><source media="(max-width: 640px)" srcset="assets/product/sias-step-phone.png" width="580" height="526" /><img src="assets/product/sias-table-crop.png" width="902" height="736" alt="The SIAS schedule table: the header row and the first classes, with codes, descriptions and times" loading="lazy" /></picture></figure>
             <h3>Open your SIAS schedule</h3>
-            <p>Log in and open the Schedule page.</p>
+            <p>Sign in to PUP SIS and open the Schedule page. Select PUPSync from your Chrome toolbar.</p>
+            <figure class="shot"><img src="assets/product/sias-step-phone.png" width="580" height="526" alt="Sample SIAS rows for programming and information management classes" loading="lazy" /></figure>
           </li>
           <li>
-            <figure class="shot"><img src="assets/product/popup-chip-crop.png" width="464" height="498" alt="Editing COMP 013 in PUPSync: its day and time, the short name HCI, and a color" loading="lazy" /></figure>
-            <h3>Check and color</h3>
-            <p>See your week first. Rename or recolor any class.</p>
+            <h3>Make the week yours</h3>
+            <p>Select the subjects you want to import. Click a class to edit its label, color or meeting time.</p>
+            <figure class="shot"><img src="assets/product/popup-chip-crop.png" width="464" height="510" alt="Sample COMP 013 meeting with the grid label HCI and a yellow color selected" loading="lazy" /></figure>
           </li>
           <li>
-            <figure class="shot shot-done"><picture><source media="(max-width: 640px)" srcset="assets/product/popup-success-phone.png" width="576" height="236" /><img src="assets/product/popup-done-crop.png" width="576" height="328" alt="PUPSync after an import: In Google Calendar: 12 added, with an Open Google Calendar button" loading="lazy" /></picture></figure>
-            <h3>Import</h3>
-            <p>Sign in with Google. Classes repeat weekly until the sem ends.</p>
+            <h3>Preview and import</h3>
+            <p>Check the events in Preview. Select <strong>Import to Calendar</strong> and sign in with Google when prompted.</p>
+            <figure class="shot"><img src="assets/product/popup-done-crop.png" width="576" height="330" alt="Example import confirmation with a link to open Google Calendar" loading="lazy" /></figure>
           </li>
         </ol>
+        <p class="example-note">These examples use fictional data from version 0.4.0. Some controls differ in version 0.3.0.</p>
       </div>
     </section>
 
-    <!-- 4. What typing by hand doesn't do -->
-    <section class="band ground-surface" id="handles" aria-labelledby="handles-title">
-      <div class="wrap">
-        <h2 id="handles-title">What typing by hand misses</h2>
-        <div class="claims">
-          <article class="claim claim-term">
-            <figure class="shot"><picture><source media="(max-width: 640px)" srcset="assets/product/popup-term-phone.png" width="576" height="42" /><img src="assets/product/popup-term-tight.png" width="1136" height="42" alt="PUPSync showing the semester from August 17 to December 22, 2026, with 34 no-class days" loading="lazy" /></picture></figure>
-            <h3>Holidays and exam days skipped</h3>
-            <p>Breaks, holidays and exam weeks stay empty.</p>
-          </article>
-          <article class="claim claim-fit">
-            <figure class="shot"><picture><source media="(max-width: 640px)" srcset="assets/product/popup-reimport-phone.png" width="576" height="236" /><img src="assets/product/popup-reimport-crop.png" width="1136" height="236" alt="PUPSync after importing again: Already up to date. Nothing changed." loading="lazy" /></picture></figure>
-            <h3>Import again, no duplicates</h3>
-            <p>Changed sections or dropped a class? Import again to update.</p>
-          </article>
-          <article class="claim">
-            <figure class="shot"><picture><source media="(max-width: 640px)" srcset="assets/product/popup-list-phone.png" width="576" height="338" /><img src="assets/product/popup-list.png" width="1136" height="1292" alt="PUPSync list view: each subject with its time, color dot and the Google Calendar title it will get" loading="lazy" /></picture></figure>
-            <h3>Your colors and titles</h3>
-            <p>Pick a color and calendar title for each class.</p>
-          </article>
-          <article class="claim">
-            <figure class="shot"><img src="assets/product/export-week.png" width="1680" height="848" alt="The week exported as an image, with colored class blocks" loading="lazy" /></figure>
-            <h3>Export your week</h3>
-            <p>Save it as an image to share with your block.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. GWA -->
-    <section class="band ground-page" id="gwa" aria-labelledby="gwa-title">
-      <div class="wrap gwa-grid">
+    <section class="band ground-band" id="handles" aria-labelledby="handles-title">
+      <div class="wrap split schedule" id="features">
         <div>
-          <h2 id="gwa-title">Your GWA too</h2>
-          <p>Open SIAS Grades to see your GWA and Latin honors estimate. The registrar decides.</p>
+          <h2 id="handles-title">A week you can share</h2>
+          <p>Choose <strong>Export image</strong> to save your timetable as a PNG for your block chat. Your classmates can see when you’re free without access to your calendar.</p>
+          <a class="text-link" href="assets/product/export-week.png">View the sample timetable</a>
         </div>
-        <figure class="shot gwa-shot"><img src="assets/product/popup-gwa-magna.png" width="576" height="928" alt="PUPSync grades view: overall GWA 1.28, on track for Magna Cum Laude" loading="lazy" /></figure>
+        <figure class="shot"><img src="assets/product/export-week.png" width="1680" height="1888" alt="Sample week with color-coded subjects and a list of class meetings" loading="lazy" /></figure>
       </div>
     </section>
 
-    <!-- 6. Your data -->
+    <section class="band" id="gwa" aria-labelledby="gwa-title">
+      <div class="wrap split">
+        <div>
+          <h2 id="gwa-title">Check your GWA</h2>
+          <p>Open PUPSync on the SIAS Grades page to see your general weighted average and how each subject counts. NSTP and non-numeric grades are excluded.</p>
+          <p>Latin honors standing is an estimate. Your registrar makes the final decision.</p>
+        </div>
+        <figure class="shot gwa-shot">
+          <img src="assets/product/popup-gwa-magna.png" width="576" height="954" alt="PUPSync displays a sample GWA with an estimated honors standing and a Show grades button" loading="lazy" />
+          <figcaption>Sample grades</figcaption>
+        </figure>
+      </div>
+    </section>
+
     <section class="band ground-surface" id="data" aria-labelledby="data-title">
-      <div class="wrap data-grid">
-        <div class="data-copy">
+      <div class="wrap split data-grid">
+        <div class="data-copy" id="google-calendar">
           <h2 id="data-title">Your data</h2>
           <ul class="facts">
-            <li><strong>No PUPSync server.</strong> It all runs in your browser.</li>
-            <li><strong>Reads only the SIAS pages you open.</strong></li>
-            <li><strong>Changes only its own class events.</strong> Yours are never touched.</li>
+            <li><strong>Your browser calculates your GWA.</strong> PUPSync has no server that stores your academic records.</li>
+            <li>PUPSync reads your open SIAS pages and sends class event details to Google Calendar when you authorize an import.</li>
+            <li>With Google access, PUPSync can check existing events when you open your schedule. It only updates or removes events it tagged.</li>
             <li><strong>The code is public</strong> on <a href="https://github.com/Troy-LL/Pupsync" rel="noopener">GitHub</a>.</li>
           </ul>
           <details class="scopes">
-            <summary>Permissions</summary>
+            <summary>Which permissions does PUPSync use?</summary>
             <dl>
               <dt>Google OAuth scope</dt>
               <dd><code>https://www.googleapis.com/auth/calendar.events</code></dd>
-              <dd>Adds your classes as recurring events to your primary Google Calendar. Updates or removes only events PUPSync made (each has a private PUPSync tag). Asked only when you click Import. Revoke anytime in <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>.</dd>
-              <dt>Sign-in token</dt>
-              <dd>Kept in Chrome session storage and cleared when you close the browser.</dd>
+              <dd>With access, PUPSync can check your imported events and add, update or remove class meetings on your primary Google Calendar. Revoke access in <a href="https://myaccount.google.com/permissions" rel="noopener">Google Account permissions</a>.</dd>
               <dt>Host <code>*.pup.edu.ph</code></dt>
-              <dd>Reads the SIAS schedule, grades and home pages you open. Notices when a SIAS tab opens, for the "Open on SIAS pages" setting.</dd>
+              <dd>Reads the schedule, grades and home pages you open. The “Open on SIAS pages” setting lets PUPSync open when you visit SIAS.</dd>
               <dt>Host <code>www.googleapis.com</code></dt>
-              <dd>Talk to the Google Calendar API over HTTPS.</dd>
+              <dd>Connects to the Google Calendar API over HTTPS.</dd>
               <dt>identity, storage, scripting, activeTab</dt>
-              <dd>Google sign-in, saving your colors, names and settings on this device, and reading the SIAS tab you're on when you use the popup.</dd>
+              <dd>These permissions let you sign in with Google, save settings in Chrome and read the active SIAS tab.</dd>
             </dl>
           </details>
           <p>More in the <a href="/privacy-policy.html">privacy policy</a>.</p>
         </div>
         <figure class="shot data-shot">
-          <div class="data-frame"><picture><source media="(max-width: 640px)" srcset="assets/product/popup-preview-phone.png" width="576" height="264" /><img src="assets/product/popup-preview-crop.png" width="1136" height="382" alt="PUPSync preview listing every class event it will add, before anything is sent to Google Calendar" loading="lazy" /></picture></div>
-          <figcaption>See every event before it's added.</figcaption>
+          <div class="data-frame"><picture><source media="(max-width: 640px)" srcset="assets/product/popup-preview-phone.png" width="576" height="426" /><img src="assets/product/popup-preview-crop.png" width="1136" height="386" alt="Example of the event preview with course codes, meeting types and times" loading="lazy" /></picture></div>
+          <figcaption>Sample event preview before import</figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- 7. FAQ -->
-    <section class="band ground-band" id="faq" aria-labelledby="faq-title">
-      <div class="wrap narrow">
-        <h2 id="faq-title">Questions</h2>
+    <section class="band" id="faq" aria-labelledby="faq-title">
+      <div class="wrap split faq-grid">
+        <div>
+          <h2 id="faq-title">Common questions</h2>
+          <p>Need help with your schedule? <a href="mailto:support@niched.tech">Email support</a>.</p>
+        </div>
         <div class="faq">
           <details>
-            <summary>Is this official?</summary>
-            <p>No. It's a student project, not made or endorsed by PUP.</p>
-          </details>
-          <details>
             <summary>Does it work for my campus?</summary>
-            <p>If your schedule is on SIAS at pup.edu.ph, it works. Classes look wrong? Click Report a problem in the popup.</p>
+            <p>PUPSync is designed for students who use the PUP SIAS portal. If a class looks wrong, use <strong>Report a problem</strong> in the popup. Review the report before sharing it.</p>
           </details>
           <details>
-            <summary>What about next sem?</summary>
-            <p>Import your new SIAS schedule. Last sem's classes stay.</p>
+            <summary>What happens on holidays and exam days?</summary>
+            <p>PUPSync skips no-class dates listed in its term calendar. Check the semester dates in the popup and compare them with campus announcements.</p>
           </details>
           <details>
-            <summary>How do I remove the events?</summary>
-            <p>Click Remove PUPSync classes in the popup. Only this sem's PUPSync classes go.</p>
+            <summary>What if my schedule changes?</summary>
+            <p>Wait for your full schedule to load in SIAS. Review the classes and import again. Version 0.3.0 can remove dropped classes automatically during import. Version 0.4.0 asks you to confirm first.</p>
           </details>
           <details>
-            <summary>Where do I report a problem?</summary>
-            <p>Use Report a problem in the popup, or email <a href="mailto:support@niched.tech">support@niched.tech</a>.</p>
+            <summary>What about next semester?</summary>
+            <p>Open the new semester’s schedule in SIAS and import it. Previous semesters stay on your calendar.</p>
+          </details>
+          <details>
+            <summary>How do I remove imported classes?</summary>
+            <p>Open your SIAS schedule and select <strong>Remove PUPSync classes</strong>. Review the confirmation for the current semester before continuing.</p>
+          </details>
+          <details>
+            <summary>Is this an official PUP extension?</summary>
+            <p>No. PUPSync is an independent student project. The Polytechnic University of the Philippines does not endorse it.</p>
           </details>
         </div>
       </div>
     </section>
 
-    <!-- 8. Close -->
-    <section class="closer ground-page" aria-labelledby="closer-title">
-      <div class="wrap narrow">
-        <h2 id="closer-title">Your schedule, in Google Calendar.</h2>
+    <section class="closer" aria-labelledby="closer-title">
+      <div class="wrap">
+        <h2 id="closer-title">Bring your classes into Google Calendar.</h2>
         <a class="btn" data-store href="https://chromewebstore.google.com/detail/pupsync/lajkaclhliicgdfdlnfioaodjnkjmedp" target="_blank" rel="noopener">Add to Chrome</a>
-        <p class="closer-note">
-          Help: <a href="mailto:support@niched.tech">support@niched.tech</a> · <a href="/privacy-policy.html">Privacy policy</a>
-        </p>
-        <p class="disclaimer">Unofficial student project. Not affiliated with PUP.</p>
       </div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>
+        <a class="brand" href="#top"><img src="icon.png" width="32" height="32" alt="" /><span translate="no">PUPSync</span></a>
+        <p class="disclaimer">Independent student project. Not affiliated with PUP.</p>
+      </div>
+      <nav aria-label="Footer">
+        <a href="mailto:support@niched.tech">Support</a>
+        <a href="https://github.com/Troy-LL/Pupsync">GitHub</a>
+        <a href="/privacy-policy.html">Privacy policy</a>
+      </nav>
+    </div>
+  </footer>
 
   <script src="main.js" defer></script>
 </body>

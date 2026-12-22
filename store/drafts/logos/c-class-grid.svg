@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>PUPSync · Class grid</title>
+  <path fill="#7a0019" d="M0 26Q0 10 16 10H80Q96 10 96 26V80Q96 96 80 96H16Q0 96 0 80Z"/>
+  <path stroke="#ffbf47" stroke-width="12" stroke-linecap="round" d="M24 6V22M72 6V22"/>
+  <g fill="white">
+    <rect x="15" y="38" width="18" height="18" rx="4"/>
+    <rect x="39" y="38" width="42" height="18" rx="4"/>
+    <rect x="15" y="62" width="42" height="18" rx="4"/>
+  </g>
+  <rect x="63" y="62" width="18" height="18" rx="4" fill="#ffbf47"/>
+</svg>

@@ -11,7 +11,13 @@ skills-lock.json
 
 # Local screenshot and design scratchpad tooling
 .wrangler/
-.impeccable/
+.impeccable/*
+!.impeccable/config.json
+!.impeccable/design.json
+!.impeccable/design-full.md
+!.impeccable/surfaces/
+# The installed Codex hook points to the local user's verified binary.
+.codex/hooks.json
 site/assets/cut/
 site/assets/sheets/
 site/assets/slice_sheets.py

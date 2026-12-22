@@ -3,6 +3,17 @@
  */
 var PUPUtils = globalThis.PUPUtils;
 if (!PUPUtils) {
+  const REPORT_SCHEDULE_ERRORS = new Map([
+    ['Schedule table not found', 'SCHEDULE_TABLE_MISSING'],
+    ['No subjects parsed from schedule table', 'SCHEDULE_ROWS_UNREADABLE'],
+    ['No enlisted subjects yet', 'SCHEDULE_EMPTY'],
+    ['Content script not available', 'SCHEDULE_SCRIPT_UNAVAILABLE']
+  ]);
+  const REPORT_ROW_ERRORS = new Set([
+    'MISSING_DAYS_OR_TIMES', 'INVALID_TIME', 'INVALID_TIME_RANGE', 'SLOT_COUNT_MISMATCH', 'ROW_UNREADABLE'
+  ]);
+  const REPORT_SAMPLE_LIMIT = 12;
+
   PUPUtils = {
   isSiasScheduleUrl(url) {
     return globalThis.PUPSYNC?.isSiasScheduleUrl?.(url) || false;
@@ -23,18 +34,20 @@ if (!PUPUtils) {
    * "DELA CRUZ, JUAN PEDRO SANTOS (2099-00000-MN-0)" → "Juan"
    */
   parseSiasStudentName(text) {
-    const raw = String(text || '').replace(/\s+/g, ' ').trim();
-    const m = raw.match(
-      /([A-Za-z][A-Za-z\s.'-]*?),\s*([A-Za-z][A-Za-z.'-]*)(?:\s+[A-Za-z][A-Za-z.'-]*)*\s*\(\d{4}-\d{5}-[A-Z]{2}-\d\)/
+    const banner = String(text || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+    const match = banner.match(
+      /^(\p{L}[\p{L}\p{M} .’'-]*),\s*(\p{L}[\p{L}\p{M}.’'-]*)(?: \p{L}[\p{L}\p{M}.’'-]*)*\s*\((\d{4}-\d{5}-[A-Za-z]{2}-\d)\)$/u
     );
-    if (!m) return null;
-    const token = m[2];
-    const firstName =
-      token.charAt(0).toUpperCase() + token.slice(1).toLowerCase();
+    if (!match) return null;
+    const [, lastName, token, studentNumber] = match;
+    // Preserve casing supplied by SIAS unless the entire name is one case.
+    const firstName = token === token.toUpperCase() || token === token.toLowerCase()
+      ? token.toLowerCase().replace(/(^|[’'-])(\p{L})/gu, (_, prefix, letter) => prefix + letter.toUpperCase())
+      : token;
     return {
       firstName,
-      lastName: m[1].trim(),
-      raw: m[0].trim()
+      lastName: lastName.trim(),
+      studentNumber: studentNumber.toUpperCase()
     };
   },
 
@@ -67,7 +80,8 @@ if (!PUPUtils) {
     const t = (token || '').trim();
     if (!t) return null;
     if (/^S\/S$/i.test(t)) return ['Saturday', 'Saturday'];
-    const order = ['TH', 'SU', 'S', 'M', 'T', 'W', 'F'];
+    const order = ['TH', 'S', 'M', 'T', 'W', 'F'];
+    if (t.toUpperCase() === 'SU') return ['Sunday'];
     for (const code of order) {
       if (t === code || t.toUpperCase() === code) {
         const mapped = PUPSYNC.DAY_CODES[code];
@@ -87,11 +101,13 @@ if (!PUPUtils) {
     if (/^S\/S$/i.test(part)) {
       return ['Saturday', 'Saturday'];
     }
-    const tokens = part.split('/').map((t) => t.trim()).filter(Boolean);
+    if (!part) return [];
+    const tokens = part.split('/');
     const days = [];
     for (const token of tokens) {
       const mapped = this.mapDayToken(token);
-      if (mapped) days.push(...mapped);
+      if (!mapped) throw new Error(`Unknown day: ${token.trim() || '(empty)'}`);
+      days.push(...mapped);
     }
     return days;
   },
@@ -123,13 +139,22 @@ if (!PUPUtils) {
 
     const allSameDay =
       meetings.length > 1 && meetings.every((m) => m.day === meetings[0].day);
-    const totalH = durations.reduce((a, b) => a + b, 0);
+    const sorted = allSameDay
+      ? [...meetings].sort((a, b) => a.time.start.localeCompare(b.time.start))
+      : [];
+    const contiguous = sorted.every(
+      (meeting, index) => index === 0 || sorted[index - 1].time.end === meeting.time.start
+    );
+    const totalMinutes = meetings.reduce(
+      (sum, m) => sum + this.timeToMinutes(m.time.end) - this.timeToMinutes(m.time.start),
+      0
+    );
     const connectedLab =
       allSameDay &&
-      meetings.length >= 2 &&
+      contiguous &&
       lecH > 0 &&
       labH > 0 &&
-      Math.abs(totalH - (lecH + labH)) <= 0.75;
+      Math.abs(totalMinutes - (lecH + labH) * 60) <= 45;
 
     if (connectedLab) {
       return meetings.map((m) => ({ ...m, type: 'Lab' }));
@@ -182,6 +207,9 @@ if (!PUPUtils) {
     if (!m) throw new Error(`Invalid time: ${timeStr}`);
     let hour = parseInt(m[1], 10);
     const minute = m[2];
+    if (hour < 1 || hour > 12 || Number(minute) > 59) {
+      throw new Error(`Invalid time: ${timeStr}`);
+    }
     const ampm = m[3].toUpperCase();
     if (ampm === 'AM') {
       if (hour === 12) hour = 0;
@@ -192,12 +220,18 @@ if (!PUPUtils) {
   },
 
   parseTimeRange(rangeStr) {
-    const [startStr, endStr] = rangeStr.split('-');
-    if (!startStr || !endStr) throw new Error(`Invalid range: ${rangeStr}`);
-    return {
+    const [startStr, endStr, extra] = rangeStr.split('-');
+    if (!startStr || !endStr || extra !== undefined) {
+      throw new Error(`Invalid range: ${rangeStr}`);
+    }
+    const time = {
       start: this.to24h(startStr),
       end: this.to24h(endStr)
     };
+    if (!this.isValidMeetingTime(time)) {
+      throw new Error('Start time must be before end time');
+    }
+    return time;
   },
 
   /**
@@ -243,7 +277,6 @@ if (!PUPUtils) {
       const timeSlots = timesPart
         .split('/')
         .map((s) => s.trim())
-        .filter(Boolean)
         .map((s) => this.parseTimeRange(s));
       if (!dayTokens.length || !timeSlots.length) {
         throw new Error('Empty days or times');
@@ -392,6 +425,32 @@ if (!PUPUtils) {
     return best.colorId;
   },
 
+  subjectKey(subject) {
+    const code = String(subject.subjectCode || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    const section = String(subject.section || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    return section ? code + '__' + encodeURIComponent(section) : code;
+  },
+
+  // Identify an edit by the original SIAS slot, never by the edited start time.
+  sourceSlot(meeting) {
+    return meeting.sourceSlot || [
+      meeting.day, meeting.time?.start, meeting.time?.end, meeting.type || 'Lecture'
+    ].join('|');
+  },
+
+  meetingOverride(subject, overrides, index) {
+    const meeting = this.getSubjectMeetings(subject)[index];
+    return meeting && overrides?.[this.sourceSlot(meeting)];
+  },
+
+  setMeetingOverride(subject, overrides, index, value) {
+    const meeting = this.getSubjectMeetings(subject)[index];
+    if (!meeting) return;
+    const key = this.sourceSlot(meeting);
+    if (value) overrides[key] = value;
+    else delete overrides[key];
+  },
+
   /**
    * Get clean normalized meeting slots from a subject.
    */
@@ -402,6 +461,7 @@ if (!PUPUtils) {
         day: m.day,
         time: { start: m.time?.start, end: m.time?.end },
         type: m.type || 'Lecture',
+        sourceSlot: this.sourceSlot(m),
         isOverridden: !!m.isOverridden
       }));
     }
@@ -433,7 +493,7 @@ if (!PUPUtils) {
   /**
    * Apply day/time overrides to a single subject.
    * @param {object} subject
-   * @param {object} overrides map meetingIndex -> { day?: string, start?: string, end?: string }
+   * @param {object} overrides map original slot -> { day?: string, start?: string, end?: string }
    */
   applySubjectScheduleOverrides(subject, overrides) {
     if (!subject || subject.excluded || subject.parseError || !overrides) {
@@ -443,8 +503,8 @@ if (!PUPUtils) {
     if (!baseMeetings.length) return subject;
 
     let hasAnyOverride = false;
-    const meetings = baseMeetings.map((m, idx) => {
-      const ov = overrides[idx] || overrides[String(idx)];
+    const meetings = baseMeetings.map((m) => {
+      const ov = overrides[this.sourceSlot(m)];
       if (!ov) return m;
       const day = ov.day || m.day;
       const start = ov.start || m.time?.start;
@@ -453,6 +513,7 @@ if (!PUPUtils) {
       hasAnyOverride = true;
       return {
         ...m,
+        sourceSlot: this.sourceSlot(m),
         day,
         time: { start, end },
         isOverridden: true
@@ -480,13 +541,13 @@ if (!PUPUtils) {
   /**
    * Apply day/time overrides across a list of subjects.
    * @param {Array} subjects
-   * @param {object} allOverrides map subjectCode -> { [meetingIndex]: { day, start, end } }
+   * @param {object} allOverrides map subject key -> { [source slot]: { day, start, end } }
    */
   applyAllScheduleOverrides(subjects, allOverrides = {}) {
     if (!Array.isArray(subjects) || !subjects.length) return [];
     if (!allOverrides || !Object.keys(allOverrides).length) return [...subjects];
     return subjects.map((s) => {
-      const ov = allOverrides[s.subjectCode];
+      const ov = allOverrides[this.subjectKey(s)];
       return ov ? this.applySubjectScheduleOverrides(s, ov) : s;
     });
   },
@@ -498,7 +559,7 @@ if (!PUPUtils) {
   autoAssignSubjectColors(subjects, subjectColors, seed) {
     const colors = { ...(subjectColors || {}) };
     const missing = (subjects || []).filter(
-      (s) => !s.excluded && !s.parseError && !colors[s.subjectCode]
+      (s) => !s.excluded && !s.parseError && !colors[this.subjectKey(s)]
     );
     if (!missing.length) return colors;
 
@@ -518,7 +579,7 @@ if (!PUPUtils) {
         pi < palette.length
           ? palette[pi++]
           : palette[this.hashSeed(subject.subjectCode) % palette.length];
-      colors[subject.subjectCode] = pick.label;
+      colors[this.subjectKey(subject)] = pick.label;
       used.add(pick.label);
     }
     return colors;
@@ -543,15 +604,16 @@ if (!PUPUtils) {
     );
     for (const subject of resolvedSubjects || []) {
       if (subject.excluded || subject.parseError) continue;
-      const color = this.resolveColor(subjectColors[subject.subjectCode]);
+      const color = this.resolveColor(subjectColors[this.subjectKey(subject)] ?? subjectColors[subject.subjectCode]);
       const custom = String(
-        subjectChipLabels[subject.subjectCode] || subject.chipLabel || ''
+        subjectChipLabels[this.subjectKey(subject)] || subject.chipLabel || ''
       )
         .trim()
         .slice(0, maxLen);
       const addMeeting = (meeting, meetingIndex) => {
         if (!meeting?.time) return;
         blocks.push({
+          subjectKey: this.subjectKey(subject),
           subjectCode: subject.subjectCode,
           description: subject.description,
           section: subject.section || '',
@@ -591,21 +653,30 @@ if (!PUPUtils) {
     }
     for (const dayBlocks of Object.values(byDay)) {
       dayBlocks.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
-      const laneEnds = [];
-      for (const block of dayBlocks) {
-        let lane = laneEnds.findIndex((end) => block.startMin >= end);
-        if (lane === -1) {
-          lane = laneEnds.length;
-          laneEnds.push(block.endMin);
-        } else {
+      // Each connected overlap group gets its own lane count. A class later
+      // in the day should not inherit the width of an earlier conflict.
+      let group = [];
+      let groupEnd = -Infinity;
+      const layoutGroup = () => {
+        const laneEnds = [];
+        for (const block of group) {
+          let lane = laneEnds.findIndex((end) => block.startMin >= end);
+          if (lane === -1) lane = laneEnds.length;
           laneEnds[lane] = block.endMin;
+          block.lane = lane;
         }
-        block.lane = lane;
-      }
-      const laneCount = laneEnds.length || 1;
+        for (const block of group) block.laneCount = laneEnds.length || 1;
+      };
       for (const block of dayBlocks) {
-        block.laneCount = laneCount;
+        if (group.length && block.startMin >= groupEnd) {
+          layoutGroup();
+          group = [];
+          groupEnd = -Infinity;
+        }
+        group.push(block);
+        groupEnd = Math.max(groupEnd, block.endMin);
       }
+      if (group.length) layoutGroup();
     }
     return blocks;
   },
@@ -686,16 +757,10 @@ if (!PUPUtils) {
       };
       return map[day] || day.slice(0, 2);
     };
-    if (entry.daysPart) {
-      const times =
-        entry.meetings?.map(
-          (m) =>
-            `${this.formatTime12h(m.time.start)}–${this.formatTime12h(m.time.end)}`
-        ) ||
-        [];
-      if (times.length) {
-        return `${entry.daysPart} · ${times.join(' / ')}`;
-      }
+    if (entry.meetings?.length) {
+      return entry.meetings
+        .map((m) => `${dayAbbrev(m.day)} · ${this.formatTime12h(m.time.start)}–${this.formatTime12h(m.time.end)}`)
+        .join(' / ');
     }
     const daysStr = (entry.days || []).map(dayAbbrev).join('/');
     const lec = entry.lectureTime
@@ -713,11 +778,47 @@ if (!PUPUtils) {
    */
   hasClassTimes(subject) {
     if (!subject || subject.parseError) return false;
-    const timed = (t) => !!(t && t.start && t.end);
-    if (Array.isArray(subject.meetings) && subject.meetings.length) {
-      return subject.meetings.some((m) => m && m.day && timed(m.time));
+    if (subject.meetings != null && !Array.isArray(subject.meetings)) return false;
+    const meetings = this.getCalendarMeetings(subject);
+    return meetings.length > 0 && meetings.every((meeting) => this.isValidCalendarMeeting(meeting));
+  },
+
+  isValidMeetingTime(time) {
+    const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    return typeof time?.start === 'string' && typeof time.end === 'string' &&
+      clock.test(time.start) && clock.test(time.end) && time.start < time.end;
+  },
+
+  isValidCalendarMeeting(meeting) {
+    return this.WEEK_DAYS.includes(meeting?.day) && this.isValidMeetingTime(meeting?.time);
+  },
+
+  getCalendarMeetings(subject) {
+    if (Array.isArray(subject.meetings) && subject.meetings.length) return subject.meetings;
+    if (Array.isArray(subject.days) && subject.lectureTime) return this.getSubjectMeetings(subject);
+    return [];
+  },
+
+  calendarInputError(subjects, start, end) {
+    if (!this.isValidDateRange(start, end)) {
+      return 'Enter valid semester dates with the end date on or after the start date.';
     }
-    return Array.isArray(subject.days) && subject.days.length > 0 && timed(subject.lectureTime);
+    if (!Array.isArray(subjects)) return "Couldn't read the selected classes. Reload SIAS and try again.";
+    for (const subject of subjects) {
+      if (!subject || typeof subject !== 'object') {
+        return "Couldn't read a selected class. Reload SIAS and try again.";
+      }
+      if (subject.excluded || subject.parseError) continue;
+      const meetings = this.getCalendarMeetings(subject);
+      if (meetings.length && (typeof subject.subjectCode !== 'string' || !subject.subjectCode.trim())) {
+        return "Couldn't read a selected class code. Reload SIAS and try again.";
+      }
+      if ((subject.meetings != null && !Array.isArray(subject.meetings)) ||
+          meetings.some((meeting) => !this.isValidCalendarMeeting(meeting))) {
+        return "Couldn't read a selected class time. Check the schedule and try again.";
+      }
+    }
+    return '';
   },
 
   getMondayOnOrBefore(date) {
@@ -740,13 +841,17 @@ if (!PUPUtils) {
 
   parseTermHeader(text) {
     const normalized = (text || '').replace(/\s+/g, ' ').trim();
-    const m = normalized.match(PUPSYNC.TERM_HEADER_PATTERN);
-    if (!m) return null;
-    return {
-      schoolYearCode: m[1],
-      semester: (m[2] || 'Unknown').trim(),
-      raw: normalized
-    };
+    const pattern = new RegExp('\\b' + PUPSYNC.TERM_HEADER_PATTERN.source + '\\b', 'gi');
+    let term = null;
+    for (const [raw, schoolYearCode, label] of normalized.matchAll(pattern)) {
+      if (!label) return null;
+      const semester = label[0].toUpperCase() + label.slice(1).toLowerCase();
+      if (term && (term.schoolYearCode !== schoolYearCode || term.semester !== semester)) {
+        return null;
+      }
+      term = { schoolYearCode, semester, raw };
+    }
+    return term;
   },
 
   parseSchoolYearCode(code) {
@@ -771,22 +876,22 @@ if (!PUPUtils) {
     const years = this.parseSchoolYearCode(term.schoolYearCode);
     if (!years) return null;
 
-    const sem = (term.semester || '').toLowerCase();
+    const sem = String(term.semester || '').trim().replace(/\s+semester$/i, '').toLowerCase();
     let rangeStart;
     let rangeEnd;
 
-    if (sem.includes('first')) {
+    if (sem === 'first') {
       rangeStart = new Date(years.startYear, 7, 1);
       rangeEnd = new Date(years.startYear, 11, 20);
-    } else if (sem.includes('second')) {
+    } else if (sem === 'second') {
       rangeStart = new Date(years.endYear, 0, 1);
       rangeEnd = new Date(years.endYear, 4, 31);
-    } else if (sem.includes('third')) {
+    } else if (sem === 'third') {
       rangeStart = new Date(years.endYear, 5, 1);
-      rangeEnd = new Date(years.endYear, 6, 30);
-    } else if (sem.includes('summer') || sem.includes('midyear')) {
+      rangeEnd = new Date(years.endYear, 5, 30);
+    } else if (sem === 'summer' || sem === 'midyear') {
       rangeStart = new Date(years.endYear, 5, 1);
-      rangeEnd = new Date(years.endYear, 7, 15);
+      rangeEnd = new Date(years.endYear, 6, 31);
     } else {
       return null;
     }
@@ -801,6 +906,7 @@ if (!PUPUtils) {
       semesterEnd: this.toISODate(rangeEnd),
       startYear: years.startYear,
       endYear: years.endYear,
+      dateSource: 'builtin',
       raw: term.raw || null
     };
   },
@@ -809,17 +915,16 @@ if (!PUPUtils) {
     const root = doc || (typeof document !== 'undefined' ? document : null);
     if (!root?.body) return null;
 
-    const selectors =
-      'h1, h2, h3, h4, h5, p, legend, caption, th, td, label, strong, b';
-    for (const el of root.querySelectorAll(selectors)) {
-      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!text || text.length > 120) continue;
-      const parsed = this.parseTermHeader(text);
-      if (parsed) return parsed;
+    const headings = [];
+    for (const el of root.querySelectorAll('h1, h2, h3, h4, h5, legend, caption')) {
+      if (el.hidden || el.closest?.('[hidden], [aria-hidden="true"]')) continue;
+      if (el.getClientRects && !el.getClientRects().length) continue;
+      const text = el.innerText ?? el.textContent ?? '';
+      if (!/\bSchool\s+Year\b/i.test(text)) continue;
+      if (!this.parseTermHeader(text)) return null;
+      headings.push(text);
     }
-
-    const chunk = (root.body.innerText || '').slice(0, 8000);
-    return this.parseTermHeader(chunk);
+    return this.parseTermHeader([...headings, root.body.innerText || ''].join('\n'));
   },
 
   buildTermInfo(termHeader) {
@@ -853,79 +958,52 @@ if (!PUPUtils) {
     return new Date(y, m - 1, d);
   },
 
+  /** A date-only value represented at UTC midnight for civil-day arithmetic. */
+  parseCivilDate(iso) {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const date = new Date(`${iso}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso
+      ? date
+      : null;
+  },
+
+  isValidDateRange(start, end) {
+    return !!this.parseCivilDate(start) && !!this.parseCivilDate(end) && start <= end;
+  },
+
   /**
    * First occurrence of weekday on or after semesterStart.
    */
   firstOccurrenceDate(semesterStartISO, dayName) {
-    const target = {
-      Sunday: 0,
-      Monday: 1,
-      Tuesday: 2,
-      Wednesday: 3,
-      Thursday: 4,
-      Friday: 5,
-      Saturday: 6
-    }[dayName];
-    if (target === undefined) throw new Error(`Unknown day: ${dayName}`);
-    const start = this.parseISODate(semesterStartISO);
-    start.setHours(0, 0, 0, 0);
-    const current = start.getDay();
-    let add = target - current;
-    if (add < 0) add += 7;
-    start.setDate(start.getDate() + add);
+    const target = this.WEEK_DAYS.indexOf(dayName);
+    const start = this.parseCivilDate(semesterStartISO);
+    if (target < 0 || !start) return null;
+    const add = ((target + 1) % 7 - start.getUTCDay() + 7) % 7;
+    start.setUTCDate(start.getUTCDate() + add);
     return start;
   },
 
   buildRRule(dayName, semesterEndISO) {
     const byday = PUPSYNC.DAY_TO_BYDAY[dayName];
-    const end = this.parseISODate(semesterEndISO);
-    end.setHours(23, 59, 59, 0);
-    const until =
-      end.getUTCFullYear() +
-      String(end.getUTCMonth() + 1).padStart(2, '0') +
-      String(end.getUTCDate()).padStart(2, '0') +
-      'T235959Z';
+    const end = new Date(`${semesterEndISO}T23:59:59+08:00`);
+    const until = end.toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z';
     return `RRULE:FREQ=WEEKLY;BYDAY=${byday};UNTIL=${until}`;
   },
 
   buildDateTimeISO(date, time24) {
-    const [h, m] = time24.split(':').map(Number);
-    const y = date.getFullYear();
-    const mo = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    const hh = String(h).padStart(2, '0');
-    const mm = String(m).padStart(2, '0');
-    return `${y}-${mo}-${d}T${hh}:${mm}:00+08:00`;
+    return `${date.toISOString().slice(0, 10)}T${time24}:00+08:00`;
   },
 
   /**
    * No-class ISO dates that fall on this weekday between first occurrence and semester end.
    */
-  filterNoClassDatesForSlot(noClassDates, dayName, firstOccDate, semesterEndISO) {
+  filterNoClassDatesForSlot(noClassDates, firstOccDate, semesterEndISO) {
     if (!noClassDates?.length) return [];
-    const target = {
-      Sunday: 0,
-      Monday: 1,
-      Tuesday: 2,
-      Wednesday: 3,
-      Thursday: 4,
-      Friday: 5,
-      Saturday: 6
-    }[dayName];
-    if (target === undefined) return [];
-
-    const start = new Date(firstOccDate);
-    start.setHours(0, 0, 0, 0);
-    const end = this.parseISODate(semesterEndISO);
-    end.setHours(0, 0, 0, 0);
-
-    return noClassDates.filter((iso) => {
-      const d = this.parseISODate(iso);
-      if (Number.isNaN(d.getTime())) return false;
-      d.setHours(0, 0, 0, 0);
-      if (d.getDay() !== target) return false;
-      if (d < start || d > end) return false;
-      return true;
+    const start = firstOccDate.toISOString().slice(0, 10);
+    const target = firstOccDate.getUTCDay();
+    return [...new Set(noClassDates)].sort().filter((iso) => {
+      const date = this.parseCivilDate(iso);
+      return date?.getUTCDay() === target && iso >= start && iso <= semesterEndISO;
     });
   },
 
@@ -951,55 +1029,33 @@ if (!PUPUtils) {
    * @param {string[]} [noClassDates] YYYY-MM-DD holidays/vacations/exams to EXDATE
    * @param {{ descriptionTemplate?: string }} [options]
    */
-  buildCalendarEvents(subjects, semesterStart, semesterEnd, subjectColors, noClassDates, options = {}) {
+  buildCalendarEvents(subjects, semesterStart, semesterEnd, subjectColors = {}, noClassDates, options = {}) {
+    if (!Array.isArray(subjects) || !this.isValidDateRange(semesterStart, semesterEnd)) return [];
+    const endDate = this.parseCivilDate(semesterEnd);
     const skipDates = Array.isArray(noClassDates) ? noClassDates : [];
     const template = this.normalizeDescriptionTemplate(options?.descriptionTemplate);
     const events = [];
     for (const subject of subjects) {
-      if (subject.excluded || subject.parseError) continue;
-      const color = this.resolveColor(subjectColors[subject.subjectCode]);
+      if (!subject || subject.excluded || !this.hasClassTimes(subject)) continue;
+      const color = this.resolveColor(subjectColors[this.subjectKey(subject)] ?? subjectColors[subject.subjectCode]);
       const eventTitle =
         String(subject.calendarTitle || '').trim() ||
         subject.description ||
         subject.subjectCode;
-      const slots = [];
-      if (subject.meetings?.length) {
-        subject.meetings.forEach((m, idx) => {
-          slots.push({
-            meetingIndex: idx,
-            day: m.day,
-            time: m.time,
-            type: m.type || 'Lecture'
-          });
-        });
-      } else if (subject.lectureTime && subject.days?.length) {
-        subject.days.forEach((day, idx) => {
-          slots.push({
-            meetingIndex: idx,
-            day,
-            time: subject.lectureTime,
-            type: 'Lecture'
-          });
-        });
-        if (subject.labTime) {
-          const baseIdx = subject.days?.length || 1;
-          subject.days.forEach((day, idx) => {
-            slots.push({
-              meetingIndex: baseIdx + idx,
-              day,
-              time: subject.labTime,
-              type: 'Lab'
-            });
-          });
-        }
-      }
+      const slots = this.getSubjectMeetings(subject).map((m, meetingIndex) => ({
+        ...m, meetingIndex, sourceSlot: this.sourceSlot(m)
+      }));
+      // Sort the unedited slots so a row reorder keeps the same remote keys.
+      // Equal signatures deliberately collide and are refused during reconciliation.
+      const slotOrder = slots.map((m) => m.sourceSlot).sort();
+      const course = this.subjectKey(subject);
+      const prefix = String(subject.section || '').trim() ? course : course + '__';
       for (const slot of slots) {
-        if (!slot?.time?.start || !slot?.time?.end) continue;
         const occ = this.firstOccurrenceDate(semesterStart, slot.day);
+        if (occ > endDate) continue;
         const recurrence = [this.buildRRule(slot.day, semesterEnd)];
         const exDates = this.filterNoClassDatesForSlot(
           skipDates,
-          slot.day,
           occ,
           semesterEnd
         );
@@ -1007,7 +1063,7 @@ if (!PUPUtils) {
         if (exLine) recurrence.push(exLine);
 
         const meetingIndex = slot.meetingIndex ?? 0;
-        const eventKey = `${subject.subjectCode}__${meetingIndex}`;
+        const eventKey = `${prefix}__${slotOrder.indexOf(slot.sourceSlot)}`;
 
         events.push({
           eventKey,
@@ -1046,6 +1102,8 @@ if (!PUPUtils) {
                 pupsync: 'true',
                 pupsyncApp: 'pupsync',
                 pupsyncSubjectCode: subject.subjectCode,
+                pupsyncEventKey: eventKey,
+                pupsyncSourceSlot: slot.sourceSlot,
                 pupsyncMeetingIndex: String(meetingIndex)
               }
             }
@@ -1056,43 +1114,25 @@ if (!PUPUtils) {
     return events;
   },
 
-  /** Remove anything that looks like a SIAS name or student number. */
-  scrubPersonal(text) {
-    return String(text || '')
-      .replace(/\b\d{4}-\d{5}-[A-Z]{2}-\d\b/g, '[student no.]')
-      .replace(/\b[A-ZÑ][A-ZÑ.'-]+(?: [A-ZÑ][A-ZÑ.'-]+)*, [A-ZÑ][A-ZÑ.' -]+/g, '[name]')
-      .slice(0, 160);
-  },
-
-  /**
-   * Parse summary for "Report a problem". Keeps subject codes, counts and the
-   * day/time part of schedules. Drops names, faculty, sections and grades.
-   */
+  /** Retain counts and fixed diagnostic codes for the support report. */
   buildParseReport(result) {
     const subjects = Array.isArray(result?.subjects) ? result.subjects : [];
-    const errors = subjects
-      .filter((s) => s.parseError)
-      .slice(0, 12)
-      .map((s) => {
-        const raw = String(s.rawSchedule || '');
-        const daysAndTimes = raw.includes(' - ') ? raw.split(' - ').pop() : '';
-        return {
-          code: String(s.subjectCode || '').slice(0, 16),
-          reason: this.scrubPersonal(s.parseError),
-          schedule: this.scrubPersonal(daysAndTimes)
-        };
-      });
+    const failed = subjects.filter((subject) => subject?.parseError);
+    const sample = failed.slice(0, REPORT_SAMPLE_LIMIT).map(({ parseError }) => {
+      const error = typeof parseError === 'string' ? parseError : '';
+      if (error === 'Missing days/times' || error === 'Empty days or times') return 'MISSING_DAYS_OR_TIMES';
+      if (error.startsWith('Invalid time:')) return 'INVALID_TIME';
+      if (error.startsWith('Invalid range:')) return 'INVALID_TIME_RANGE';
+      if (error.startsWith('Day slots (')) return 'SLOT_COUNT_MISMATCH';
+      return 'ROW_UNREADABLE';
+    });
     return {
-      ok: !!result?.ok,
-      error: this.scrubPersonal(result?.error || ''),
+      ok: result?.ok === true,
+      errorCode: result?.ok === true ? '' : REPORT_SCHEDULE_ERRORS.get(result?.error) || 'SCHEDULE_READ_FAILED',
       subjects: subjects.length,
-      meetings: subjects.reduce((n, s) => n + (s.meetings?.length || 0), 0),
-      parseErrors: errors,
-      term: result?.term?.schoolYearCode
-        ? `${result.term.schoolYearCode} ${result.term.semester || ''}`.trim()
-        : result?.termHeader?.schoolYearCode
-          ? `${result.termHeader.schoolYearCode} ${result.termHeader.semester || ''}`.trim()
-          : ''
+      meetings: subjects.reduce((n, subject) => n + (Array.isArray(subject?.meetings) ? subject.meetings.length : 0), 0),
+      unreadable: failed.length,
+      sample
     };
   },
 
@@ -1131,7 +1171,7 @@ if (!PUPUtils) {
     const n = Number(count) || 0;
     if (n <= 0) return '';
     const one = n === 1;
-    return `${n} ${one ? 'class' : 'classes'} in your calendar ${one ? "isn't" : "aren't"} on this page, so ${one ? 'it was' : 'they were'} kept. Reload your SIAS schedule and import again. Dropped ${one ? 'it' : 'them'}? Undo, then import.`;
+    return `${n} ${one ? 'class' : 'classes'} in your calendar ${one ? "isn't" : "aren't"} on this page, so ${one ? 'it was' : 'they were'} kept. Reload your SIAS schedule. If you dropped a class, review its events in Google Calendar.`;
   },
 
   /**
@@ -1193,29 +1233,42 @@ if (!PUPUtils) {
 
   /** Plain-text report the student pastes into the support form. */
   formatProblemReport({ version, userAgent, pageKind, termKey, parse, lastSync, lastError }) {
-    const chrome = String(userAgent || '').match(/Chrome\/(\d+)/);
+    const safeVersion = typeof version === 'string' && /^\d{1,5}(?:\.\d{1,5}){0,3}$/.test(version) ? version : 'unknown';
+    const chrome = typeof userAgent === 'string' && userAgent.match(/\bChrome\/(\d{1,5})(?=\.|\s|$)/);
+    const page = ['schedule', 'grades', 'home', 'sias-other', 'other'].includes(pageKind) ? pageKind : 'unknown';
+    const term = typeof termKey === 'string' && /^\d{4}-(?:first|second|third|summer|midyear)$/.test(termKey) ? termKey : 'unknown';
     const lines = [
       'PUPSync problem report',
-      `Version: ${version || 'unknown'}`,
+      `Version: ${safeVersion}`,
       `Browser: ${chrome ? `Chrome ${chrome[1]}` : 'unknown'}`,
-      `Page: ${pageKind || 'unknown'}`,
-      `Term: ${termKey || 'unknown'}`
+      `Page: ${page}`,
+      `Term: ${term}`
     ];
     if (parse) {
+      const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+      const unreadable = count(parse.unreadable);
+      const scheduleError = [...REPORT_SCHEDULE_ERRORS.values()].includes(parse.errorCode)
+        ? parse.errorCode
+        : 'SCHEDULE_READ_FAILED';
       lines.push(
-        `Schedule read: ${parse.ok ? 'yes' : 'no'}${parse.error ? ` (${parse.error})` : ''}`,
-        `Subjects: ${parse.subjects}, class meetings: ${parse.meetings}, unreadable: ${parse.parseErrors.length}`
+        `Schedule read: ${parse.ok === true ? 'yes' : `no (${scheduleError})`}`,
+        `Subjects: ${count(parse.subjects)}, class meetings: ${count(parse.meetings)}, unreadable: ${unreadable}`
       );
-      for (const e of parse.parseErrors) {
-        lines.push(`  ${e.code}: ${e.reason}${e.schedule ? ` [${e.schedule}]` : ''}`);
+      const sample = Array.isArray(parse.sample)
+        ? parse.sample.slice(0, Math.min(unreadable, REPORT_SAMPLE_LIMIT)).filter((code) => REPORT_ROW_ERRORS.has(code))
+        : [];
+      if (sample.length) {
+        lines.push(`Unreadable row sample (${sample.length} of ${unreadable}):`, ...sample.map((code) => `  ${code}`));
       }
-      if (parse.term) lines.push(`SIAS term header: ${parse.term}`);
     } else {
-      lines.push('Schedule read: not on the schedule page');
+      lines.push('Schedule read: not attempted');
     }
-    lines.push(`Last sync: ${lastSync || 'never'}`);
-    if (lastError) lines.push(`Last error: ${this.scrubPersonal(lastError)}`);
-    lines.push('', 'No names, student numbers, faculty or grades are included.', '', 'What went wrong:');
+    lines.push(`Calendar sync recorded: ${lastSync ? 'yes' : 'no'}`);
+    if (lastError) {
+      const status = typeof lastError === 'string' && lastError.match(/\bCalendar API (400|401|403|404|409|410|429|500|502|503|504)\b/);
+      lines.push(`Calendar import: ${status ? `CALENDAR_HTTP_${status[1]}` : 'IMPORT_FAILED'}`);
+    }
+    lines.push('', 'What went wrong:');
     return lines.join('\n');
   },
 
@@ -1223,7 +1276,8 @@ if (!PUPUtils) {
   normalizeDescriptionTemplate(template) {
     const max = PUPSYNC.DESCRIPTION_TEMPLATE_MAX_LENGTH || 500;
     const t = String(template ?? '').replace(/\r\n?/g, '\n');
-    if (!t.trim()) return PUPSYNC.DEFAULT_DESCRIPTION_TEMPLATE;
+    if (template == null) return PUPSYNC.DEFAULT_DESCRIPTION_TEMPLATE;
+    if (!t.trim()) return '';
     return t.slice(0, max);
   },
 
@@ -1325,6 +1379,14 @@ if (!PUPUtils) {
     return { kind: 'pending', label: raw };
   },
 
+  /** A posted withdrawal/incomplete status overrides a stale numeric cell. */
+  classifySubjectGrade(subj) {
+    const status = String(subj?.status || '').replace(/\s+/g, ' ').trim();
+    const statusClass = this.classifyFinalGrade(null, status);
+    if (statusClass.kind === 'deficiency') return statusClass;
+    return this.classifyFinalGrade(subj?.grade, subj?.gradeText);
+  },
+
   /**
    * Compute GWA + Latin honors standing from scraped grade semesters.
    * NSTP excluded from GWA. Pending/blank grades and Pass ignored. INC/W/DRP/5.00 DQ.
@@ -1346,7 +1408,7 @@ if (!PUPUtils) {
       for (const subj of sem.subjects || []) {
         if (this.isGwaExcluded(subj.subjectCode)) continue;
         const units = parseFloat(subj.units);
-        const classified = this.classifyFinalGrade(subj.grade, subj.gradeText);
+        const classified = this.classifySubjectGrade(subj);
 
         if (classified.kind === 'pending' || classified.kind === 'pass') {
           continue;
@@ -1377,7 +1439,7 @@ if (!PUPUtils) {
         su += units;
         if (grade > minGrade) {
           disqualifiers.push(
-            `${subj.subjectCode}: grade ${grade.toFixed(2)} below ${minGrade.toFixed(2)}`
+            `${subj.subjectCode}: grade ${grade.toFixed(2)} is worse than the ${minGrade.toFixed(2)} honors cutoff`
           );
         }
       }
@@ -1386,7 +1448,8 @@ if (!PUPUtils) {
         schoolYearCode: sem.schoolYearCode || null,
         semester: sem.semester || null,
         gwa: su > 0 ? weighted0(sw / su) : null,
-        units: su
+        units: su,
+        weightedPoints: sw
       });
     }
 
@@ -1432,7 +1495,7 @@ if (!PUPUtils) {
     let hasCounted = false;
 
     for (const subj of subjects || []) {
-      const classified = this.classifyFinalGrade(subj.grade, subj.gradeText);
+      const classified = this.classifySubjectGrade(subj);
       const excluded = this.isGwaExcluded(subj.subjectCode);
 
       if (classified.kind === 'pending') {
@@ -1506,7 +1569,7 @@ if (!PUPUtils) {
       const year = yearMap.get(code);
       const subjects = (sem.subjects || []).map((subj) => {
         const excluded = this.isGwaExcluded(subj.subjectCode);
-        const classified = this.classifyFinalGrade(subj.grade, subj.gradeText);
+        const classified = this.classifySubjectGrade(subj);
         const minGrade = PUPSYNC.HONOR_MIN_GRADE ?? 2.5;
         const grade =
           classified.kind === 'numeric' || classified.kind === 'deficiency'
@@ -1514,6 +1577,11 @@ if (!PUPUtils) {
             : null;
         return {
           ...subj,
+          grade:
+            classified.kind === 'deficiency' && classified.grade == null
+              ? null
+              : classified.grade ?? subj.grade ?? null,
+          gradeText: classified.label || subj.gradeText,
           excluded,
           failing:
             !excluded &&
@@ -1539,8 +1607,8 @@ if (!PUPUtils) {
             ?.name || null
       });
       year.allSubjects.push(...subjects);
-      if (stats.gwa != null && stats.units > 0) {
-        year.weighted += stats.gwa * stats.units;
+      if (stats.units > 0) {
+        year.weighted += stats.weightedPoints;
         year.units += stats.units;
       }
     });
@@ -1572,14 +1640,17 @@ if (!PUPUtils) {
     let enrolled = 0;
     let dropped = 0;
     let failed = 0;
-    let subjectsAsOf = '';
+    let latestTerm = null;
 
     for (const sem of semesters || []) {
-      if (sem?.label) subjectsAsOf = String(sem.label).trim();
-      else if (sem?.schoolYearCode || sem?.semester) {
+      const key = homeTermSortKey(sem);
+      if (key != null && (!latestTerm || key > latestTerm.key)) {
         const sy = sem.schoolYearCode ? `SY ${sem.schoolYearCode}` : '';
         const term = sem.semester ? `${sem.semester} Semester` : '';
-        subjectsAsOf = [term, sy].filter(Boolean).join(' · ') || subjectsAsOf;
+        latestTerm = {
+          key,
+          label: String(sem.label || '').trim() || [term, sy].filter(Boolean).join(' · ')
+        };
       }
       for (const subj of sem?.subjects || []) {
         enrolled += 1;
@@ -1596,24 +1667,30 @@ if (!PUPUtils) {
       }
     }
 
-    if (!subjectsAsOf && standing.perSemester?.length) {
-      const last = standing.perSemester[standing.perSemester.length - 1];
-      subjectsAsOf = last?.label || '';
-    }
-
     return {
       gwa: standing.gwa,
       totalUnits: standing.totalUnits,
       tier: standing.tier || null,
       qualifiesTier: standing.qualifiesTier || null,
       disqualified: !!standing.disqualified,
-      unitsEarned:
+      unitsCounted:
         standing.totalUnits != null ? String(standing.totalUnits) : null,
-      subjectsAsOf: subjectsAsOf || null,
+      subjectsAsOf: latestTerm?.label || null,
       enrolled,
       dropped,
       failed
     };
+
+    function homeTermSortKey(sem) {
+      const year = String(sem?.schoolYearCode || '').match(/^(\d{2})(\d{2})$/);
+      if (!year) return null;
+      const order = { first: 1, second: 2, third: 3, summer: 4, midyear: 4 }[
+        String(sem?.semester || '').toLowerCase()
+      ];
+      if (!order) return null;
+      const startYear = Number(year[1]) >= 70 ? 1900 + Number(year[1]) : 2000 + Number(year[1]);
+      return startYear * 10 + order;
+    }
   },
 
   /**

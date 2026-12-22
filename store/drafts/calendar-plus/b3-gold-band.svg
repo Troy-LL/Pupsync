@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>PUPSync · Calendar Plus · Gold band</title>
+  <path fill="#7a0019" d="M0 30H96V79Q96 96 79 96H17Q0 96 0 79Z"/>
+  <path fill="#ffbf47" d="M0 34V24Q0 10 14 10H82Q96 10 96 24V34Z"/>
+  <path stroke="#580014" stroke-width="12" stroke-linecap="round" d="M24 6V20M72 6V20"/>
+  <path fill="#fff" d="M41 44H55V58H69V72H55V86H41V72H27V58H41Z"/>
+</svg>

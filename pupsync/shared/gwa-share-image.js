@@ -275,17 +275,22 @@ if (!PUPGwaShare) {
         620
       );
 
-      const line = this.shareLine(standing, firstName);
       ctx.font =
         '650 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const pillW = Math.min(size - 200, ctx.measureText(line).width + 72);
+      const maxPillWidth = size - 280;
+      const maxTextWidth = maxPillWidth - 72;
+      const personalized = this.shareLine(standing, firstName);
+      const line = ctx.measureText(personalized).width <= maxTextWidth
+        ? personalized
+        : this.shareLine(standing);
+      const pillW = Math.min(maxPillWidth, ctx.measureText(line).width + 72);
       const pillX = (size - pillW) / 2;
       const pillY = 670;
       ctx.fillStyle = theme.pillBg;
       this.roundRect(ctx, pillX, pillY, pillW, 64, 18);
       ctx.fill();
       ctx.fillStyle = theme.pillFg;
-      ctx.fillText(line, size / 2, pillY + 42);
+      ctx.fillText(line, size / 2, pillY + 42, maxTextWidth);
 
       ctx.fillStyle = '#5a454a';
       ctx.font =

@@ -107,7 +107,7 @@ assert(
   /Second Semester/i.test(snap.subjectsAsOf || ''),
   'home snapshot subjectsAsOf is latest term'
 );
-assert(snap.unitsEarned != null, 'home snapshot unitsEarned string');
+assert(snap.unitsCounted != null, "home snapshot GWA units counted");
 
 // --- Grades table markers ---
 for (const h of P.GRADE_TABLE_HEADERS || []) {
@@ -186,30 +186,6 @@ assert(
   'inert landing action has styling'
 );
 
-// The empty-vs-unreadable error string is duplicated across the three scrapers and the
-// popup hint map (standalone-scrape cannot import shared constants). Keep them in sync.
-const EMPTY_ERROR = 'No enlisted subjects yet';
-for (const rel of [
-  'content/standalone-scrape.js',
-  'content/page-scrape.js',
-  'content/parser.js',
-  'popup/popup.js'
-]) {
-  const src = fs.readFileSync(path.join(root, rel), 'utf8');
-  assert(src.includes(EMPTY_ERROR), `${rel} uses the "${EMPTY_ERROR}" string`);
-}
-for (const rel of [
-  'content/standalone-scrape.js',
-  'content/page-scrape.js',
-  'content/parser.js'
-]) {
-  const src = fs.readFileSync(path.join(root, rel), 'utf8');
-  assert(
-    /codeRowCount/.test(src),
-    `${rel} counts subject-code rows to tell empty from unreadable`
-  );
-}
-
 // escapeHtml covers both attribute quote styles
 assert(
   U.escapeHtml(`a"b'c<d>&e`) === 'a&quot;b&#39;c&lt;d&gt;&amp;e',
@@ -243,5 +219,129 @@ assert(
   assert(!/^\s*·/.test(tag), `scheduleTag has no leading separator without days (${tag})`);
 }
 
-console.log(`scrape-contracts: ${passed} passed, ${failed} failed`);
-if (failed) process.exit(1);
+function domTable(rows, id = '') {
+  return {
+    id,
+    tagName: 'TABLE',
+    rows: rows.map((cells) => ({ cells: cells.map((textContent) => ({ textContent })) }))
+  };
+}
+
+function scheduleDom(tables, headings) {
+  return {
+    body: { innerText: headings.join(' ') },
+    getElementById: (id) => tables.find((table) => table.id === id),
+    querySelectorAll: (selector) => {
+      if (selector === 'table') return tables;
+      if (selector.startsWith('h1,')) return headings.map((innerText) => ({ innerText }));
+      return [];
+    }
+  };
+}
+
+async function checkScheduleReaders() {
+  const scripts = [
+    'shared/calendar-sync.js',
+    'content/page-scrape.js',
+    'content/standalone-scrape.js',
+    'background/scrape-tab.js'
+  ];
+  for (const rel of scripts) {
+    vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8'), ctx);
+  }
+  const headers = ['#', 'Subject Code', 'Description', 'Schedule'];
+  const rows = [
+    headers,
+    ['1', 'REN 001', 'Example', 'M 08:00AM-09:00AM'],
+    ['', 'Faculty: Teacher']
+  ];
+  const first = 'School Year 2627 - First Semester';
+  const second = 'School Year 2526 - Second Semester';
+  const ambiguous = 'School Year 2627 - Semester';
+  const table = domTable(rows);
+  const outer = domTable([['# Subject Code Description Schedule REN 001']]);
+  ctx.document = scheduleDom([outer, table], [first]);
+  let scheduleLoads = 0;
+  let storageWrites = 0;
+  let getScheduleHandler;
+  ctx.SemesterConfig = { load: async () => { scheduleLoads++; }, buildTermInfo: () => null };
+  ctx.chrome = {
+    runtime: { onMessage: { addListener(fn) { getScheduleHandler = fn; } } },
+    storage: { local: { set() { storageWrites++; } } }
+  };
+  vm.runInContext(fs.readFileSync(path.join(root, 'content/parser.js'), 'utf8'), ctx);
+  assert(scheduleLoads === 0 && storageWrites === 0,
+    'content script initialization performs no automatic schedule reads or writes');
+  const requested = await new Promise((resolve) => {
+    getScheduleHandler({ type: P.MESSAGE_TYPES.GET_SCHEDULE }, {}, resolve);
+  });
+  assert(requested.ok && scheduleLoads === 1 && storageWrites === 0,
+    'GET_SCHEDULE reads the current page without caching a schedule');
+  const readAll = () => Promise.all([
+    ctx.__PUPSYNC_SCRAPE_DOM__(),
+    ctx.__PUPSYNC_STANDALONE__(),
+    ctx.__PUPSYNC_GET_SCHEDULE__()
+  ]);
+  for (const result of await readAll()) {
+    assert(result.ok && result.subjects.length === 1 && result.subjects[0].subjectCode === 'REN 001',
+      'readers select the inner schedule and preserve its subject code');
+    assert(result.subjects[0].faculty === 'Teacher', 'faculty in the code column is attached to its class');
+    assert(result.termHeader?.semester === 'First', 'each reader uses the explicit semester');
+  }
+  const main = ctx.__PUPSYNC_STANDALONE__();
+
+  for (const headings of [[ambiguous], [first, second], ['School Year 2627'], ['School Year 2627 - Fourth Semester'], []]) {
+    ctx.document = scheduleDom([table], headings);
+    assert((await readAll()).every((result) => result.ok && result.termHeader === null),
+      `unreadable/conflicting semester stays unknown in all readers (${headings.join(', ')})`);
+  }
+  assert(storageWrites === 0, 'explicit reads do not write schedule or term storage');
+
+  ctx.document = scheduleDom([domTable([...rows, ['2', '', 'Missing code', 'M 08:00AM-09:00AM']])], [first]);
+  const incomplete = ctx.__PUPSYNC_SCRAPE_DOM__();
+  assert(!incomplete.ok && incomplete.error === 'Incomplete schedule rows' && incomplete.subjects.length === 1,
+    'a row missing its subject code blocks an incomplete read and preserves the known row');
+
+  ctx.document = scheduleDom([domTable([headers, ['No records found.']])], [first]);
+  const empty = ctx.__PUPSYNC_STANDALONE__();
+  assert(!empty.ok && empty.error === 'No enlisted subjects yet' && empty.termHeader.semester === 'First',
+    'the empty schedule differs from an unreadable or unavailable schedule');
+
+  ctx.document = scheduleDom([domTable([headers, ['1', 'REN 002', 'Reversed', 'M 09:00AM-08:00AM']])], [first]);
+  const malformed = ctx.__PUPSYNC_SCRAPE_DOM__();
+  assert(malformed.ok && malformed.subjects[0].subjectCode === 'REN 002' &&
+    malformed.subjects[0].parseError && !malformed.subjects[0].meetings.length,
+  'malformed time is not eligible and its source code is available for retention');
+
+  const callback = vm.runInContext('pickBestScrapeResult', ctx);
+  const olderChild = { ...main, termHeader: U.parseTermHeader(second), subjects: [...main.subjects, ...main.subjects] };
+  const fromFrame = (frameId, result) => ({ frameId, result });
+  assert(callback([fromFrame(7, olderChild), fromFrame(0, main)]) === main,
+    'a larger older child frame cannot replace the main schedule');
+  assert(callback([fromFrame(7, olderChild), fromFrame(0, empty)]) === empty,
+    'an empty main schedule stays empty even with a larger old child frame');
+  assert(callback([fromFrame(4, main), fromFrame(7, olderChild)])?.termHeader === null,
+    'competing child schedules cannot authorize a Calendar term');
+  assert(callback([fromFrame(4, main), fromFrame(0, { termHeadingFound: true, termHeader: null })])?.termHeader === null,
+    'an incomplete main heading cannot borrow a term from a child frame');
+  assert(callback([fromFrame(4, main), fromFrame(0, { termHeadingFound: false })]) === main,
+    'a unique child with an explicit term remains usable when the main frame is a wrapper');
+}
+
+for (const tail of [
+  'X/M 08:00AM-09:00AM', 'M//TH 08:00AM-09:00AM/01:00PM-02:00PM', 'M 08:60AM-09:00AM',
+  'M 00:30AM-01:30AM', 'M 13:00PM-02:00PM', 'M 09:00AM-09:00AM', 'M 09:00AM-08:00AM',
+  'M 08:00AM-09:00AM-extra'
+]) {
+  const parsed = U.parseScheduleWithHours(tail, '2', '3');
+  assert(!!parsed.parseError && !parsed.meetings.length, `malformed schedule is rejected: ${tail}`);
+}
+assert(U.parseScheduleWithHours('SU 12:00AM-12:00PM', '2', '3').meetings[0]?.day === 'Sunday',
+  'explicit SU maps to Sunday');
+assert(U.parseScheduleWithHours('S/S 08:00AM-10:00AM/11:00AM-02:00PM', '2', '3').meetings[0]?.type === 'Lecture',
+  'same-day meetings with a gap keep separate lecture and lab types');
+
+checkScheduleReaders().catch((error) => assert(false, error.stack)).finally(() => {
+  console.log(`scrape-contracts: ${passed} passed, ${failed} failed`);
+  if (failed) process.exitCode = 1;
+});

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PUPSync",
-  "version": "0.3.0",
-  "description": "Import your PUPSIS (PUP SIS) class schedule into Google Calendar in a few clicks. See your GWA and Latin honors standing too.",
+  "version": "0.4.0",
+  "description": "Import your PUP SIS schedule into Google Calendar. Pick class colors, preview events and check your GWA and estimated Latin honors.",
   "permissions": ["identity", "storage", "scripting", "activeTab"],
   "host_permissions": [
     "*://*.pup.edu.ph/*",
@@ -34,12 +34,14 @@
     "default_title": "PUPSync",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
   },
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
