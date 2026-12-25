@@ -2,7 +2,7 @@
 
 Versions match `pupsync/manifest.json` and the Chrome Web Store. Tag each store upload as `vX.Y.Z` and attach the zip from `npm run package` to a GitHub release.
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-23)
 
 - Import checks the current SIAS page again, pauses on unclear terms or meetings, and asks before removing dropped classes. Both removal flows recheck the exact events against Google Calendar. Weekly classes now end on the selected Manila date.
 - Preview and Import use the current edits, including a cleared description. Interrupted requests and storage failures report what finished. Retries check Calendar first.
